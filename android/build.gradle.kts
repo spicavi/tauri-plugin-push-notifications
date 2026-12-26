@@ -35,6 +35,15 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Robolectric needs Java 21 for API 36; skip those tests on 17.
+            if (!JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21)) {
+                it.systemProperty("robolectric.enabledSdks", "26,32,35")
+            }
+        }
+    }
 }
 
 dependencies {
@@ -45,4 +54,8 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     // The version Tauri's own Android library uses.
     implementation("androidx.appcompat:appcompat:1.6.0")
+
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.15.3")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }
