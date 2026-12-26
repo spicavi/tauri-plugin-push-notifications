@@ -9,7 +9,7 @@ pub enum Error {
     #[cfg(mobile)]
     #[error(transparent)]
     PluginInvoke(#[from] tauri::plugin::mobile::PluginInvokeError),
-    #[error("unsupported on this platform: {0}")]
+    #[error("unsupported: {0}")]
     Unsupported(&'static str),
 }
 

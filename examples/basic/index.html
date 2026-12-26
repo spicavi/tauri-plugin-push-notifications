@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover"
+		/>
+		<title>Push notifications example</title>
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<main>
+			<section>
+				<h2>Permission</h2>
+				<button id="permission-status">Status</button>
+				<button id="permission-granted">Is granted?</button>
+				<button id="permission-request">Request</button>
+				<button id="open-settings">Open settings</button>
+			</section>
+
+			<section>
+				<h2>Push</h2>
+				<button id="register">Register for push</button>
+			</section>
+
+			<form id="reminder">
+				<h2>Reminder</h2>
+				<label>Id <input name="id" type="number" value="1" required /></label>
+				<label>Title <input name="title" value="Reminder" required /></label>
+				<label>Body <input name="body" value="Tap me" /></label>
+				<label>
+					In seconds
+					<input name="seconds" type="number" min="0" value="10" required />
+				</label>
+				<button>Schedule</button>
+				<button type="button" id="reminder-cancel">Cancel id</button>
+				<button type="button" id="reminder-pending">List pending</button>
+			</form>
+
+			<form id="badge">
+				<h2>Badge</h2>
+				<label>
+					Count
+					<input name="count" type="number" min="0" value="3" required />
+				</label>
+				<button>Set</button>
+				<button type="button" id="badge-clear">Clear</button>
+			</form>
+
+			<form id="activity">
+				<h2>Live activity</h2>
+				<label>Id <input name="id" value="order-1" required /></label>
+				<label>Title <input name="title" value="Order 1" required /></label>
+				<label>Status <input name="status" value="Preparing" /></label>
+				<label>
+					Progress
+					<input
+						name="progress"
+						type="range"
+						min="0"
+						max="1"
+						step="0.05"
+						value="0.25"
+					/>
+				</label>
+				<label>
+					Ends in minutes
+					<input name="minutes" type="number" min="0" value="5" />
+				</label>
+				<label>
+					<input name="enablePush" type="checkbox" /> Request a push token (iOS)
+				</label>
+				<button>Start</button>
+				<button type="button" id="activity-update">Update</button>
+				<button type="button" id="activity-end">End now</button>
+				<button type="button" id="activity-end-later">End, keep 30 s</button>
+				<button type="button" id="activity-list">List</button>
+			</form>
+
+			<section>
+				<h2>Log</h2>
+				<button id="log-clear">Clear log</button>
+				<ol id="log" aria-live="polite"></ol>
+			</section>
+		</main>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

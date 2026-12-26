@@ -1,0 +1,182 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same PR cancels the run in progress; every commit on
+  # main gets a full run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libsoup-3.0-dev \
+            libssl-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+  js:
+    name: JS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            examples/basic/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check
+        run: pnpm check-types
+
+      - name: Check that dist-js is up to date
+        # dist-js is committed for git consumers, so a guest-js change must
+        # come with a fresh build.
+        run: |
+          pnpm build
+          if [ -n "$(git status --porcelain dist-js)" ]; then
+            git diff dist-js
+            echo "::error::dist-js is stale. Run 'pnpm build' and commit the result."
+            exit 1
+          fi
+
+      - name: Type-check and build the example
+        working-directory: examples/basic
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check-types
+          pnpm build
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            examples/basic/pnpm-lock.yaml
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21 # Robolectric needs it to simulate Android 16
+          cache: gradle
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/basic/src-tauri
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir examples/basic install --frozen-lockfile
+
+      - name: Build the example APK
+        # Compiles the plugin's Kotlin and merges its manifest into a real
+        # app. Firebase configuration is only needed at runtime.
+        working-directory: examples/basic
+        run: |
+          export NDK_HOME="$ANDROID_NDK_HOME"
+          pnpm tauri android init --ci --skip-targets-install
+          pnpm tauri android build --ci --debug --apk --target aarch64
+
+      - name: Kotlin unit tests
+        working-directory: examples/basic/src-tauri/gen/android
+        run: ./gradlew :tauri-plugin-push-notifications:testDebugUnitTest
+
+  ios:
+    name: iOS
+    runs-on: macos-26
+    env:
+      # Pinned: swift-rs before 1.0.8 cannot cross-compile with Xcode 27.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      # The plugin's minimum (ios/Package.swift).
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-ios-sim
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Compile the Swift package and lint the mobile bindings
+        # The build script compiles ios/ for the simulator, unsigned.
+        run: cargo clippy --locked --target aarch64-apple-ios-sim -- -D warnings

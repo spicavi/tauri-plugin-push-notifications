@@ -8,9 +8,8 @@
 //!   token. The consumer app must be configured for Firebase
 //!   (`google-services.json` + the `com.google.gms.google-services` Gradle
 //!   plugin) or registration rejects at runtime.
-//! - **Desktop**: permission reads report `false`; registration rejects
-//!   with `Unsupported`. (Use Web Push or OS-native notification crates on
-//!   desktop — this plugin is deliberately mobile-push only.)
+//! - **Desktop**: permission reads report `false`; registration rejects with
+//!   `Unsupported`.
 //!
 //! Every command is async end-to-end (`run_mobile_plugin_async`): a Tauri
 //! mobile command that blocks the calling thread while awaiting the native
@@ -36,6 +35,8 @@ mod desktop;
 #[cfg(mobile)]
 mod mobile;
 
+#[cfg(any(mobile, test))]
+mod armed;
 mod commands;
 mod error;
 mod models;
@@ -65,7 +66,7 @@ impl<R: Runtime, T: Manager<R>> crate::PushNotificationsExt<R> for T {
 /// .plugin(tauri_plugin_push_notifications::init())
 /// ```
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("push-notifications")
+    let builder = Builder::new("push-notifications")
         .invoke_handler(tauri::generate_handler![
             commands::is_permission_granted,
             commands::request_permission,
@@ -74,6 +75,17 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::schedule_local,
             commands::cancel_local,
             commands::get_pending_local,
+            commands::permission_status,
+            commands::open_notification_settings,
+            commands::set_badge_count,
+            commands::start_live_activity,
+            commands::update_live_activity,
+            commands::end_live_activity,
+            commands::get_live_activities,
+            #[cfg(desktop)]
+            commands::register_listener,
+            #[cfg(desktop)]
+            commands::remove_listener,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]
@@ -82,6 +94,29 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             let push = desktop::init(app, api)?;
             app.manage(push);
             Ok(())
-        })
-        .build()
+        });
+
+    // A page that is reloaded or navigated away from never removes its
+    // listeners, so queue events until the next page has registered its own.
+    #[cfg(mobile)]
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Started {
+            webview
+                .push_notifications()
+                .forget_webview(webview.label().to_owned());
+        }
+    });
+    #[cfg(mobile)]
+    let builder = builder.on_event(|app, event| {
+        if let tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } = event
+        {
+            app.push_notifications().forget_webview(label.clone());
+        }
+    });
+
+    builder.build()
 }

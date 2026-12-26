@@ -1,0 +1,47 @@
+:root {
+	color-scheme: light dark;
+	font: 16px/1.4 system-ui, sans-serif;
+}
+
+body {
+	margin: 0;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right)
+		env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+main {
+	max-width: 40rem;
+	margin: 0 auto;
+	padding: 1rem;
+}
+
+h2 {
+	margin: 1.5rem 0 0.5rem;
+	font-size: 1rem;
+}
+
+label {
+	display: block;
+	margin-bottom: 0.5rem;
+}
+
+button,
+input {
+	font: inherit;
+}
+
+button {
+	margin: 0 0.25rem 0.5rem 0;
+}
+
+#log {
+	padding-left: 0;
+	list-style: none;
+	font: 0.8rem/1.5 ui-monospace, monospace;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+#log .error {
+	color: #d33;
+}

@@ -13,6 +13,10 @@ Default permissions for the push-notifications plugin.
   `start_notification_events`).
 - Local scheduled notifications (`schedule_local`, `cancel_local`,
   `get_pending_local`) — OS-local reminders, no server involved.
+- Permission details and OS settings (`permission_status`,
+  `open_notification_settings`) and the app badge (`set_badge_count`).
+- Live activities (`start_live_activity`, `update_live_activity`,
+  `end_live_activity`, `get_live_activities`).
 
 Note: these are Tauri IPC permissions. Delivery is additionally gated by the
 OS notification permission — nothing arrives unless the user granted the
@@ -28,4 +32,11 @@ permissions = [
   "allow-schedule-local",
   "allow-cancel-local",
   "allow-get-pending-local",
+  "allow-permission-status",
+  "allow-open-notification-settings",
+  "allow-set-badge-count",
+  "allow-start-live-activity",
+  "allow-update-live-activity",
+  "allow-end-live-activity",
+  "allow-get-live-activities",
 ]

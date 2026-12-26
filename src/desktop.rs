@@ -4,7 +4,7 @@ use tauri::{plugin::PluginApi, AppHandle, Runtime};
 use crate::models::*;
 use crate::Error;
 
-const UNSUPPORTED: &str = "push notifications are only available on iOS and Android";
+const UNSUPPORTED: &str = "push notifications are not available on Windows or Linux";
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     _app: &AppHandle<R>,
@@ -32,7 +32,7 @@ impl<R: Runtime> PushNotifications<R> {
         Err(Error::Unsupported(UNSUPPORTED))
     }
 
-    pub async fn start_notification_events(&self) -> crate::Result<()> {
+    pub async fn start_notification_events(&self, _event: Option<String>) -> crate::Result<()> {
         Ok(())
     }
 
@@ -47,5 +47,49 @@ impl<R: Runtime> PushNotifications<R> {
 
     pub async fn get_pending_local(&self) -> crate::Result<PendingLocal> {
         Ok(PendingLocal { ids: Vec::new() })
+    }
+
+    pub async fn permission_status(&self) -> crate::Result<PermissionDetails> {
+        Ok(PermissionDetails {
+            status: PermissionState::Denied,
+        })
+    }
+
+    pub async fn open_notification_settings(&self) -> crate::Result<()> {
+        Err(Error::Unsupported(UNSUPPORTED))
+    }
+
+    pub async fn set_badge_count(&self, _count: u32) -> crate::Result<()> {
+        Err(Error::Unsupported(UNSUPPORTED))
+    }
+
+    pub async fn start_live_activity(&self, _activity: LiveActivity) -> crate::Result<()> {
+        Err(Error::Unsupported(UNSUPPORTED))
+    }
+
+    pub async fn update_live_activity(&self, _update: LiveActivityUpdate) -> crate::Result<()> {
+        Err(Error::Unsupported(UNSUPPORTED))
+    }
+
+    pub async fn end_live_activity(&self, _end: LiveActivityEnd) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub async fn get_live_activities(&self) -> crate::Result<ActiveLiveActivities> {
+        Ok(ActiveLiveActivities { ids: Vec::new() })
+    }
+
+    // Nothing is ever emitted here, so listeners can be accepted and dropped.
+    pub fn register_listener(
+        &self,
+        _webview: String,
+        _event: String,
+        _handler: tauri::ipc::Channel<serde_json::Value>,
+    ) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn remove_listener(&self, _event: String, _channel_id: u32) -> crate::Result<()> {
+        Ok(())
     }
 }
