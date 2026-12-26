@@ -30,8 +30,13 @@ private const val LIVE_CHANNEL_ID = "live_activities"
 /** The tag keeps these apart from reminders, which post untagged ids. */
 private const val TAG_PREFIX = "app.tauri.pushnotifications.live:"
 
+// An ended activity moves to its own notification id. Some Android versions
+// keep a timeout after its notification is gone, matched by tag and id, so it
+// would otherwise remove a new activity started under the same name.
+private const val LIVE_ID = 0
+private const val ENDED_ID = 1
+
 private const val EXTRA_STATE = "app.tauri.pushnotifications.state"
-private const val EXTRA_ENDED = "app.tauri.pushnotifications.ended"
 private const val EXTRA_REVISION = "app.tauri.pushnotifications.revision"
 
 // Notification.EXTRA_REQUEST_PROMOTED_ONGOING, which needs compileSdk 36.1.
@@ -41,9 +46,9 @@ private const val POLL_MS = 50L
 private const val REPOST_MS = 1000L
 private const val GIVE_UP_MS = 4000L
 
-/** Ten years. The system adds a timeout to its clock without an overflow
- *  check, so `Long.MAX_VALUE` would remove the notification at once. */
-private const val MAX_TIMEOUT_MS = 3650 * 24 * 3600 * 1000L
+/** A later dismissal is moved up to this, the most iOS allows as well. Each
+ *  timeout holds a system alarm, and a huge one overflows and fires at once. */
+private const val MAX_DISMISS_MS = 4 * 3600 * 1000L
 
 /** Main thread only. Each change ends in `done(error)`, null for success. */
 internal class LiveActivities(private val context: Context) {
@@ -59,6 +64,13 @@ internal class LiveActivities(private val context: Context) {
         var seen: Boolean = false,
     ) {
         val live get() = dismissAtMs == null
+
+        /** Time an ended activity stays; Android 7 has no timeouts. */
+        fun remainingMs(): Long {
+            if (Build.VERSION.SDK_INT < 26) return 0
+            val dismissAt = (dismissAtMs ?: 0).coerceAtLeast(0) // cannot underflow
+            return (dismissAt - System.currentTimeMillis()).coerceIn(0, MAX_DISMISS_MS)
+        }
     }
 
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -70,7 +82,7 @@ internal class LiveActivities(private val context: Context) {
     // Starts at the clock so that a new process never repeats one.
     private var revision = System.currentTimeMillis()
 
-    fun ids(): Set<String> = shown().filterValues { it.live }.keys
+    fun ids(): Set<String> = shown(LIVE_ID).keys
 
     fun start(id: String, title: String, state: JSONObject, done: (String?) -> Unit) {
         if (live(id) != null) return done("live activity already started: $id")
@@ -92,7 +104,7 @@ internal class LiveActivities(private val context: Context) {
     }
 
     /** Remove at [dismissAtMs], showing [state] (default: the last one) until
-     *  then. Android 7 has no notification timeout, so it removes at once. */
+     *  then. */
     fun end(id: String, state: JSONObject?, dismissAtMs: Long, done: (String?) -> Unit) {
         val current = live(id) ?: return done(null)
         val last = state ?: current.state
@@ -101,11 +113,12 @@ internal class LiveActivities(private val context: Context) {
         apply(id, change, done)
     }
 
-    private fun live(id: String) = (pending[id] ?: shown()[id])?.takeIf { it.live }
+    private fun live(id: String) = (pending[id] ?: shown(LIVE_ID)[id])?.takeIf { it.live }
 
-    private fun shown(): Map<String, Change> =
+    /** What the OS shows under [LIVE_ID] or [ENDED_ID], by activity. */
+    private fun shown(slot: Int): Map<String, Change> =
         manager.activeNotifications
-            .filter { it.tag?.startsWith(TAG_PREFIX) == true }
+            .filter { it.id == slot && it.tag?.startsWith(TAG_PREFIX) == true }
             .associate {
                 val extras = it.notification.extras
                 it.tag.removePrefix(TAG_PREFIX) to
@@ -113,7 +126,6 @@ internal class LiveActivities(private val context: Context) {
                         extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString(),
                         JSONObject(extras.getString(EXTRA_STATE)!!),
                         extras.getLong(EXTRA_REVISION),
-                        if (extras.getBoolean(EXTRA_ENDED)) 0 else null,
                         seen = true,
                     )
             }
@@ -127,14 +139,13 @@ internal class LiveActivities(private val context: Context) {
     private fun settle(id: String, change: Change, waited: Long, done: (String?) -> Unit) {
         // A later call replaced this change, which is not a failure.
         if (pending[id] !== change) return done(null)
-        val shown = shown()[id]
-        if (shown != null && shown.live && shown.revision >= change.origin) change.seen = true
+        val live = shown(LIVE_ID)[id]
+        if (live != null && live.revision >= change.origin) change.seen = true
+        val result =
+            if (change.live) settleLive(id, change, live) else settleEnded(id, change, live)
         val error =
             when {
-                shown?.revision == change.revision -> null
-                shown == null && !change.live -> null
-                // Posting it again would undo what the user did.
-                shown == null && change.seen -> "live activity was dismissed: $id"
+                result != null -> result.exceptionOrNull()?.message
                 waited >= GIVE_UP_MS ->
                     "Android ignored the change to live activity $id: " +
                         "notifications are turned off, or the app posts too many"
@@ -148,13 +159,45 @@ internal class LiveActivities(private val context: Context) {
         done(error)
     }
 
+    /** Null while waiting. */
+    private fun settleLive(id: String, change: Change, live: Change?): Result<Unit>? =
+        when {
+            live?.revision == change.revision -> {
+                cancel(id, ENDED_ID)
+                Result.success(Unit)
+            }
+            // Posting it again would undo what the user did.
+            live == null && change.seen ->
+                Result.failure(Exception("live activity was dismissed: $id"))
+            else -> null
+        }
+
+    /** Null while waiting. The live notification stays until the ended one is
+     *  shown, so nothing is lost if Android drops that one. */
+    private fun settleEnded(id: String, change: Change, live: Change?): Result<Unit>? {
+        val replaced =
+            change.remainingMs() == 0L || shown(ENDED_ID)[id]?.revision == change.revision
+        if (live != null) {
+            if (replaced) cancel(id, LIVE_ID)
+            return null
+        }
+        if (replaced) return Result.success(Unit)
+        // Not on screen yet: both notifications are still on their way.
+        if (!change.seen) return null
+        cancel(id, ENDED_ID) // dismissed by the user meanwhile
+        return Result.success(Unit)
+    }
+
+    private fun cancel(id: String, slot: Int) = manager.cancel(TAG_PREFIX + id, slot)
+
     private fun post(id: String, change: Change) {
-        val now = System.currentTimeMillis()
-        val timeout = change.dismissAtMs?.minus(now) ?: MAX_TIMEOUT_MS
-        if (timeout <= 0 || (!change.live && Build.VERSION.SDK_INT < 26)) {
-            manager.cancel(TAG_PREFIX + id, 0)
+        val timeout = change.remainingMs()
+        if (!change.live && timeout == 0L) {
+            cancel(id, LIVE_ID)
+            cancel(id, ENDED_ID)
             return
         }
+        val now = System.currentTimeMillis()
         val state = change.state
         val status = if (state.has("status")) state.getString("status") else null
         val percent =
@@ -175,20 +218,16 @@ internal class LiveActivities(private val context: Context) {
                 .setOngoing(change.live)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                // The system enforces this, so it works without our process.
-                // A live activity needs one as well: before Android 16 the
-                // timeout of an ended activity outlives its notification and
-                // would remove one started again under the same id.
-                .setTimeoutAfter(timeout.coerceAtMost(MAX_TIMEOUT_MS))
                 .addExtras(
                     Bundle().apply {
                         putString(EXTRA_STATE, state.toString())
                         putLong(EXTRA_REVISION, change.revision)
-                        putBoolean(EXTRA_ENDED, !change.live)
                         putBoolean(EXTRA_PROMOTE, change.live)
                     }
                 )
         percent?.let { builder.setProgress(100, it, false) }
+        // The system enforces this, so it works without our process.
+        if (!change.live) builder.setTimeoutAfter(timeout)
         // A finished countdown would run on into negative time.
         state.optLong("endsAtMs").takeIf { it > now }?.let {
             builder.setWhen(it)
@@ -204,6 +243,7 @@ internal class LiveActivities(private val context: Context) {
                     .setStyle(Notification.ProgressStyle().setProgress(percent))
                     .build()
         }
-        manager.notify(TAG_PREFIX + id, 0, notification)
+        val slot = if (change.live) LIVE_ID else ENDED_ID
+        manager.notify(TAG_PREFIX + id, slot, notification)
     }
 }

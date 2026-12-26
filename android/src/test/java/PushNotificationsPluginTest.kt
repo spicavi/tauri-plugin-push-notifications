@@ -22,6 +22,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -486,10 +487,15 @@ class PushNotificationsPluginTest {
         assertEquals("last", left.extras.getString(Notification.EXTRA_TEXT))
         assertTrue(left.timeoutAfter in 1..60_000)
         assertEquals(0, left.flags and Notification.FLAG_ONGOING_EVENT)
+        val ended = live("x").key
 
-        // The system's timer for the ended one still runs, under the same key.
+        call("endLiveActivity", """{"id":"x"}""")
+        assertEquals("already ended", ended, live("x").key)
+
+        // The system's timer for the ended one may still run for its key.
         call("startLiveActivity", """{"id":"x","title":"again","state":{}}""")
-        assertTrue(live("x").notification.timeoutAfter > 60_000)
+        assertNotEquals(ended, live("x").key)
+        assertEquals(0, live("x").notification.timeoutAfter)
         assertEquals(listOf("x"), ids("getLiveActivities"))
         call("endLiveActivity", """{"id":"x"}""")
         assertEquals(0, manager.activeNotifications.size)
@@ -511,10 +517,65 @@ class PushNotificationsPluginTest {
         rejects("updateLiveActivity", """{"id":"x","state":{"status":"2"}}""")
         assertTrue("posts in 4 s: ${100 - LossyNotifications.drop}", LossyNotifications.drop > 94)
 
-        LossyNotifications.drop = 1
-        val dismissAt = System.currentTimeMillis() + 60_000
-        call("endLiveActivity", """{"id":"x","dismissAtMs":$dismissAt}""")
+    }
+
+    @Test
+    @Config(shadows = [LossyNotifications::class])
+    fun liveNotificationStaysUntilTheEndedOneIsShown() {
+        launch()
+        call("startLiveActivity", """{"id":"x","title":"t","state":{"status":"live"}}""")
+        LossyNotifications.off = true
+        val end = send("endLiveActivity", """{"id":"x","state":{"status":"end"},"dismissAtMs":9e15}""")
+        ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("live", statusOf("x"))
+        LossyNotifications.off = false
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(end()!!.isSuccess)
+        assertEquals("end", statusOf("x"))
+        assertEquals("capped", 4 * 3600 * 1000L, live("x").notification.timeoutAfter)
+    }
+
+    @Test
+    @Config(shadows = [LossyNotifications::class])
+    fun waitingEndDoesNotUndoADismissal() {
+        launch()
+        call("startLiveActivity", """{"id":"x","title":"t","state":{}}""")
+        LossyNotifications.off = true
+        val end = send("endLiveActivity", """{"id":"x","dismissAtMs":9e15}""")
+        manager.cancel(live("x").tag, live("x").id)
+        LossyNotifications.off = false
+        ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(end()!!.isSuccess)
+        assertEquals(0, manager.activeNotifications.size)
+    }
+
+    /** The process died after posting the ended one, before removing the other. */
+    @Test
+    fun interruptedEndCanBeRepeated() {
+        launch()
+        call("startLiveActivity", """{"id":"x","title":"t","state":{}}""")
+        val before = live("x")
+        call("endLiveActivity", """{"id":"x","dismissAtMs":9e15}""")
+        manager.notify(before.tag, before.id, before.notification)
+        launch()
+        assertEquals(listOf("x"), ids("getLiveActivities"))
+        call("endLiveActivity", """{"id":"x","dismissAtMs":9e15}""")
+        assertNotEquals(before.key, live("x").key)
         assertEquals(emptyList<Any>(), ids("getLiveActivities"))
+    }
+
+    @Test
+    fun unawaitedCallsEndInTheLastOne() {
+        launch()
+        val state = """"title":"t","state":{}"""
+        send("startLiveActivity", """{"id":"x",$state}""")
+        send("endLiveActivity", """{"id":"x","dismissAtMs":9e15}""")
+        send("startLiveActivity", """{"id":"x",$state}""")
+        call("endLiveActivity", """{"id":"x","dismissAtMs":9e15}""")
+        assertEquals(0, live("x").notification.flags and Notification.FLAG_ONGOING_EVENT)
+        call("startLiveActivity", """{"id":"x",$state}""")
+        call("endLiveActivity", """{"id":"x"}""")
+        assertEquals(0, manager.activeNotifications.size)
     }
 
     @Test
