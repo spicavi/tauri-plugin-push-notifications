@@ -107,10 +107,12 @@ pub(crate) async fn get_live_activities<R: Runtime>(
 #[command]
 pub(crate) async fn register_listener<R: Runtime>(
     app: AppHandle<R>,
+    webview: tauri::Webview<R>,
     event: String,
     handler: tauri::ipc::Channel<serde_json::Value>,
 ) -> Result<()> {
-    app.push_notifications().register_listener(event, handler)
+    app.push_notifications()
+        .register_listener(webview.label().to_owned(), event, handler)
 }
 
 #[cfg(target_os = "macos")]

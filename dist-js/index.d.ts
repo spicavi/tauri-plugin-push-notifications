@@ -10,11 +10,13 @@ export interface PushNotification {
     body?: string;
     data?: Record<string, string>;
 }
-/** Whether notification permission is currently granted. Desktop: `false`. */
+/** Whether notification permission is currently granted. Windows, Linux and
+ *  unbundled macOS (`tauri dev`): `false`. */
 export declare function isPermissionGranted(): Promise<boolean>;
 /**
  * Ensure notification permission, prompting if the OS still allows a prompt.
- * A denial is an answer (`false`), not an error. Desktop: `false`.
+ * A denial is an answer (`false`), not an error. Windows and Linux: `false`.
+ * Unbundled macOS (`tauri dev`) rejects: there is no app to ask for.
  */
 export declare function requestPermission(): Promise<boolean>;
 /**
@@ -24,7 +26,7 @@ export declare function requestPermission(): Promise<boolean>;
  *
  * Rejects when permission is not granted, when the app lacks the platform
  * prerequisites (iOS: the `aps-environment` entitlement; Android: Firebase
- * configuration), or on desktop.
+ * configuration), or on Windows, Linux and unbundled macOS.
  *
  * Tokens can rotate: call this on every launch/login and re-register the
  * result server-side rather than caching it.
@@ -51,7 +53,7 @@ export interface LocalNotification {
  * (survives app termination, not device restart-before-fire edge cases).
  * Android: inexact `AlarmManager` while-idle alarm (minute-ish precision; does
  * NOT survive reboot) — resync by re-scheduling on every launch.
- * Desktop: rejects with `Unsupported`.
+ * macOS: as iOS. Windows and Linux: rejects with `Unsupported`.
  */
 export declare function scheduleLocalNotification(notification: LocalNotification): Promise<void>;
 /** Cancel pending (and dismiss delivered) local notifications by id. */
@@ -82,7 +84,8 @@ export declare function onPushTokenRefreshed(handler: (event: {
 /** `prompt`: never asked. `denied`: only OS settings can change it.
  *  `provisional` (Apple): delivered quietly without having prompted. */
 export type NotificationPermission = 'prompt' | 'denied' | 'granted' | 'provisional';
-/** Detailed notification permission. Windows and Linux: `denied`. */
+/** Detailed notification permission. Windows, Linux and unbundled macOS:
+ *  `denied`. */
 export declare function getPermissionStatus(): Promise<NotificationPermission>;
 /** Open this app's notification settings in the OS settings app. */
 export declare function openNotificationSettings(): Promise<void>;

@@ -32,7 +32,8 @@ interface RegistrationPayload {
 // Commands
 // ---------------------------------------------------------------------------
 
-/** Whether notification permission is currently granted. Desktop: `false`. */
+/** Whether notification permission is currently granted. Windows, Linux and
+ *  unbundled macOS (`tauri dev`): `false`. */
 export async function isPermissionGranted(): Promise<boolean> {
 	const status = await invoke<PermissionPayload>(
 		'plugin:push-notifications|is_permission_granted',
@@ -42,7 +43,8 @@ export async function isPermissionGranted(): Promise<boolean> {
 
 /**
  * Ensure notification permission, prompting if the OS still allows a prompt.
- * A denial is an answer (`false`), not an error. Desktop: `false`.
+ * A denial is an answer (`false`), not an error. Windows and Linux: `false`.
+ * Unbundled macOS (`tauri dev`) rejects: there is no app to ask for.
  */
 export async function requestPermission(): Promise<boolean> {
 	const status = await invoke<PermissionPayload>(
@@ -58,7 +60,7 @@ export async function requestPermission(): Promise<boolean> {
  *
  * Rejects when permission is not granted, when the app lacks the platform
  * prerequisites (iOS: the `aps-environment` entitlement; Android: Firebase
- * configuration), or on desktop.
+ * configuration), or on Windows, Linux and unbundled macOS.
  *
  * Tokens can rotate: call this on every launch/login and re-register the
  * result server-side rather than caching it.
@@ -96,7 +98,7 @@ export interface LocalNotification {
  * (survives app termination, not device restart-before-fire edge cases).
  * Android: inexact `AlarmManager` while-idle alarm (minute-ish precision; does
  * NOT survive reboot) — resync by re-scheduling on every launch.
- * Desktop: rejects with `Unsupported`.
+ * macOS: as iOS. Windows and Linux: rejects with `Unsupported`.
  */
 export async function scheduleLocalNotification(
 	notification: LocalNotification,
@@ -201,7 +203,8 @@ export type NotificationPermission =
 	| 'granted'
 	| 'provisional';
 
-/** Detailed notification permission. Windows and Linux: `denied`. */
+/** Detailed notification permission. Windows, Linux and unbundled macOS:
+ *  `denied`. */
 export async function getPermissionStatus(): Promise<NotificationPermission> {
 	const details = await invoke<{ status: NotificationPermission }>(
 		'plugin:push-notifications|permission_status',

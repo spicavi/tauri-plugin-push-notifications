@@ -40,7 +40,7 @@ const LIVE_ACTIVITIES: &str = "live activities are not available on macOS";
 const APNS_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn error(message: impl Into<String>) -> Error {
-    std::io::Error::other(message.into()).into()
+    Error::Native(message.into())
 }
 
 /// The result a completion handler reports.
@@ -379,9 +379,22 @@ impl<R: Runtime> PushNotifications<R> {
         Ok(ActiveLiveActivities { ids: Vec::new() })
     }
 
-    pub fn register_listener(&self, event: String, handler: Channel<Value>) -> crate::Result<()> {
+    pub fn register_listener(
+        &self,
+        webview: String,
+        event: String,
+        handler: Channel<Value>,
+    ) -> crate::Result<()> {
         self.backend
-            .with_events(move |events| events.add_listener(&event, handler))
+            .with_events(move |events| events.add_listener(&event, webview, handler))
+    }
+
+    /// The page in `webview` is gone (reloaded or closed), and JS never got
+    /// to remove its listeners. Events queue until the next page listens.
+    pub fn forget_webview(&self, webview: String) {
+        let _ = self
+            .backend
+            .with_events(move |events| events.forget_webview(&webview));
     }
 
     pub fn remove_listener(&self, event: String, channel_id: u32) -> crate::Result<()> {

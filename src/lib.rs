@@ -8,9 +8,11 @@
 //!   token. The consumer app must be configured for Firebase
 //!   (`google-services.json` + the `com.google.gms.google-services` Gradle
 //!   plugin) or registration rejects at runtime.
-//! - **Desktop**: permission reads report `false`; registration rejects
-//!   with `Unsupported`. (Use Web Push or OS-native notification crates on
-//!   desktop — this plugin is deliberately mobile-push only.)
+//! - **macOS**: APNs, natively. Needs a real app bundle: in an unbundled
+//!   `tauri dev` process permission reads report `false` / `denied` and
+//!   everything else rejects with `Unsupported`.
+//! - **Windows and Linux**: permission reads report `false`; registration
+//!   rejects with `Unsupported`.
 //!
 //! Every command is async end-to-end (`run_mobile_plugin_async`): a Tauri
 //! mobile command that blocks the calling thread while awaiting the native
@@ -68,7 +70,7 @@ impl<R: Runtime, T: Manager<R>> crate::PushNotificationsExt<R> for T {
 /// .plugin(tauri_plugin_push_notifications::init())
 /// ```
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("push-notifications")
+    let builder = Builder::new("push-notifications")
         .invoke_handler(tauri::generate_handler![
             commands::is_permission_granted,
             commands::request_permission,
@@ -96,6 +98,29 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             let push = desktop::init(app, api)?;
             app.manage(push);
             Ok(())
+        });
+
+    // Mobile has one webview for the life of the app; on macOS pages come
+    // and go without removing their listeners.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                webview
+                    .push_notifications()
+                    .forget_webview(webview.label().to_owned());
+            }
         })
-        .build()
+        .on_event(|app, event| {
+            if let tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } = event
+            {
+                app.push_notifications().forget_webview(label.clone());
+            }
+        });
+
+    builder.build()
 }

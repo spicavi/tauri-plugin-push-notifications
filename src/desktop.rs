@@ -4,7 +4,7 @@ use tauri::{plugin::PluginApi, AppHandle, Runtime};
 use crate::models::*;
 use crate::Error;
 
-const UNSUPPORTED: &str = "not available on Windows or Linux";
+const UNSUPPORTED: &str = "push notifications are not available on Windows or Linux";
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     _app: &AppHandle<R>,

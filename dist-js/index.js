@@ -3,14 +3,16 @@ import { invoke, addPluginListener } from '@tauri-apps/api/core';
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
-/** Whether notification permission is currently granted. Desktop: `false`. */
+/** Whether notification permission is currently granted. Windows, Linux and
+ *  unbundled macOS (`tauri dev`): `false`. */
 async function isPermissionGranted() {
     const status = await invoke('plugin:push-notifications|is_permission_granted');
     return status.granted;
 }
 /**
  * Ensure notification permission, prompting if the OS still allows a prompt.
- * A denial is an answer (`false`), not an error. Desktop: `false`.
+ * A denial is an answer (`false`), not an error. Windows and Linux: `false`.
+ * Unbundled macOS (`tauri dev`) rejects: there is no app to ask for.
  */
 async function requestPermission() {
     const status = await invoke('plugin:push-notifications|request_permission');
@@ -23,7 +25,7 @@ async function requestPermission() {
  *
  * Rejects when permission is not granted, when the app lacks the platform
  * prerequisites (iOS: the `aps-environment` entitlement; Android: Firebase
- * configuration), or on desktop.
+ * configuration), or on Windows, Linux and unbundled macOS.
  *
  * Tokens can rotate: call this on every launch/login and re-register the
  * result server-side rather than caching it.
@@ -37,7 +39,7 @@ async function registerForPush() {
  * (survives app termination, not device restart-before-fire edge cases).
  * Android: inexact `AlarmManager` while-idle alarm (minute-ish precision; does
  * NOT survive reboot) — resync by re-scheduling on every launch.
- * Desktop: rejects with `Unsupported`.
+ * macOS: as iOS. Windows and Linux: rejects with `Unsupported`.
  */
 async function scheduleLocalNotification(notification) {
     await invoke('plugin:push-notifications|schedule_local', { notification });
@@ -100,7 +102,8 @@ async function onPushTokenRefreshed(handler) {
     await armDelivery('pushTokenRefreshed');
     return listener;
 }
-/** Detailed notification permission. Windows and Linux: `denied`. */
+/** Detailed notification permission. Windows, Linux and unbundled macOS:
+ *  `denied`. */
 async function getPermissionStatus() {
     const details = await invoke('plugin:push-notifications|permission_status');
     return details.status;

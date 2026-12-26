@@ -20,7 +20,8 @@ pub type Reply<T> = Sender<crate::Result<T>>;
 #[derive(Default)]
 struct Event {
     armed: bool,
-    listeners: Vec<Channel<Value>>,
+    /// With the label of the webview each belongs to.
+    listeners: Vec<(String, Channel<Value>)>,
     queue: Vec<Value>,
 }
 
@@ -32,7 +33,7 @@ impl Event {
             return;
         }
         for payload in self.queue.drain(..) {
-            for listener in &self.listeners {
+            for (_, listener) in &self.listeners {
                 let _ = listener.send(payload.clone());
             }
         }
@@ -40,10 +41,6 @@ impl Event {
 }
 
 /// Listeners, armed flag and queue of each event.
-///
-/// Reloading a page or closing its window does not remove its listeners: JS
-/// never gets to, and a channel does not reveal its page. Until a new page
-/// registers its own, events go to the old one and are lost, as on iOS.
 #[derive(Default)]
 pub struct Events(HashMap<String, Event>);
 
@@ -68,14 +65,22 @@ impl Events {
         }
     }
 
-    pub fn add_listener(&mut self, name: &str, listener: Channel<Value>) {
+    pub fn add_listener(&mut self, name: &str, webview: String, listener: Channel<Value>) {
         let event = self.event(name);
-        event.listeners.push(listener);
+        event.listeners.push((webview, listener));
         event.flush();
     }
 
     pub fn remove_listener(&mut self, name: &str, channel_id: u32) {
-        self.event(name).listeners.retain(|l| l.id() != channel_id);
+        self.event(name)
+            .listeners
+            .retain(|(_, l)| l.id() != channel_id);
+    }
+
+    pub fn forget_webview(&mut self, webview: &str) {
+        for event in self.0.values_mut() {
+            event.listeners.retain(|(label, _)| label != webview);
+        }
     }
 }
 
@@ -154,8 +159,8 @@ mod tests {
         events.emit(RECEIVED, json!(3));
         let (tapped, tapped_log) = listener();
         let (received, received_log) = listener();
-        events.add_listener(TAPPED, tapped);
-        events.add_listener(RECEIVED, received);
+        events.add_listener(TAPPED, "main".into(), tapped);
+        events.add_listener(RECEIVED, "main".into(), received);
         assert!(drain(&tapped_log).is_empty());
 
         events.arm(Some(TAPPED));
@@ -175,7 +180,7 @@ mod tests {
         events.emit(TAPPED, json!(1));
         events.arm(None);
         let (tapped, log) = listener();
-        events.add_listener(TAPPED, tapped);
+        events.add_listener(TAPPED, "main".into(), tapped);
         assert_eq!(drain(&log), ["1"]);
     }
 
@@ -185,13 +190,31 @@ mod tests {
         let (first, first_log) = listener();
         let (second, second_log) = listener();
         let first_id = first.id();
-        events.add_listener(TAPPED, first);
+        events.add_listener(TAPPED, "main".into(), first);
         events.arm(Some(TAPPED));
         events.remove_listener(TAPPED, first_id);
         events.emit(TAPPED, json!(1));
-        events.add_listener(TAPPED, second);
+        events.add_listener(TAPPED, "main".into(), second);
         assert!(drain(&first_log).is_empty());
         assert_eq!(drain(&second_log), ["1"]);
+    }
+
+    #[test]
+    fn a_reloaded_page_gets_what_arrived_while_it_loaded() {
+        let mut events = Events::default();
+        let (old, old_log) = listener();
+        let (other, other_log) = listener();
+        let (new, new_log) = listener();
+        events.arm(None);
+        events.add_listener(TAPPED, "main".into(), old);
+        events.add_listener(RECEIVED, "other".into(), other);
+        events.forget_webview("main");
+        events.emit(TAPPED, json!(1));
+        events.emit(RECEIVED, json!(2));
+        events.add_listener(TAPPED, "main".into(), new);
+        assert!(drain(&old_log).is_empty());
+        assert_eq!(drain(&new_log), ["1"]);
+        assert_eq!(drain(&other_log), ["2"]);
     }
 
     #[test]
