@@ -254,6 +254,9 @@ deadlock is impossible by construction.
   reminder or ending an activity is a no-op, lists are empty, listeners never
   fire, and everything else rejects.
 - Live activities are not available on macOS, and cannot be started by a push.
+- On iOS, a second window that registered a listener still counts as listening
+  after it closes, so events that arrive while your main page reloads can be
+  lost. Register listeners only in the main window.
 - Reminders fire once. There are no repeating reminders.
 - No action buttons, custom channels, sounds or images, topics, or
   unregistering from push.
