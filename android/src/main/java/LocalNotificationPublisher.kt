@@ -20,12 +20,15 @@ import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.tauri.Logger
+import org.json.JSONException
 import org.json.JSONObject
 
 /** Channel local reminders post to (created lazily, user-visible name). */
 internal const val LOCAL_CHANNEL_ID = "reminders"
 
 internal const val EXTRA_ID = "app.tauri.pushnotifications.id"
+private const val EXTRA_AT = "app.tauri.pushnotifications.at"
 
 // Written by 0.2, which kept the content in the alarm intent and only the ids
 // in the store. Its alarms can outlive the update to this version.
@@ -41,9 +44,18 @@ internal const val INSTALL_KEY = "installed_at"
 
 /** Pending reminders, keyed by id: `{ title, body?, atMs, data? }` as JSON. */
 internal object Reminders {
+    /** Throws, changing nothing, at Android's limit of 500 alarms per app. */
     fun schedule(context: Context, id: Int, reminder: JSONObject) {
+        try {
+            arm(context, id, reminder)
+        } catch (e: IllegalStateException) {
+            // The previous alarm is still set but now carries the new time.
+            stored(context, id)?.let {
+                alarmIntent(context, id, PendingIntent.FLAG_UPDATE_CURRENT, it.getLong("atMs"))
+            }
+            throw e
+        }
         prefs(context).edit().putString(id.toString(), reminder.toString()).apply()
-        arm(context, id, reminder)
     }
 
     fun cancel(context: Context, id: Int) {
@@ -65,18 +77,31 @@ internal object Reminders {
     /** Set every stored alarm again. Harmless for those still set. */
     fun rearm(context: Context) {
         dropRestoredBackup(context)
-        for ((key, value) in prefs(context).all) {
-            val id = key.toIntOrNull() ?: continue
-            arm(context, id, JSONObject(value as String))
+        for (id in prefs(context).all.keys.mapNotNull { it.toIntOrNull() }) {
+            val reminder = stored(context, id)
+            if (reminder == null) {
+                forget(context, id)
+                continue
+            }
+            try {
+                arm(context, id, reminder)
+            } catch (e: IllegalStateException) {
+                // At the alarm limit. This runs at launch, so never throw.
+                Logger.error("push-notifications: could not set reminder $id", e)
+            }
         }
     }
 
-    /** Remove and return the reminder [alarm] fired for; null if cancelled. */
+    /** Remove and return the reminder [alarm] fired for; null if it was
+     *  cancelled, or replaced while the alarm was on its way. */
     fun take(context: Context, alarm: Intent): JSONObject? {
         val id = alarm.getIntExtra(EXTRA_ID, 0)
-        val stored = prefs(context).getString(id.toString(), null)
+        val stored = stored(context, id)
+        val atMs = stored?.getLong("atMs") ?: 0
+        // Alarms set by earlier versions do not say when they were due.
+        if (stored != null && alarm.getLongExtra(EXTRA_AT, atMs) != atMs) return null
         forget(context, id)
-        if (stored != null) return JSONObject(stored)
+        if (stored != null) return stored
         val title = alarm.getStringExtra(EXTRA_TITLE) ?: return null
         @Suppress("DEPRECATION")
         val data = alarm.getSerializableExtra(EXTRA_DATA) as? Map<*, *>
@@ -86,13 +111,23 @@ internal object Reminders {
             .put("data", data?.let { JSONObject(it) })
     }
 
+    /** Null if there is none, or it is unreadable. */
+    private fun stored(context: Context, id: Int): JSONObject? =
+        try {
+            prefs(context).getString(id.toString(), null)?.let { JSONObject(it) }
+                ?.takeIf { it.has("title") && it.has("atMs") }
+        } catch (_: JSONException) {
+            null
+        }
+
     // Inexact-while-idle: minute-ish precision without the
     // SCHEDULE_EXACT_ALARM policy surface.
     private fun arm(context: Context, id: Int, reminder: JSONObject) {
+        val atMs = reminder.getLong("atMs")
         alarms(context).setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
-            reminder.getLong("atMs"),
-            alarmIntent(context, id, PendingIntent.FLAG_UPDATE_CURRENT)!!,
+            atMs,
+            alarmIntent(context, id, PendingIntent.FLAG_UPDATE_CURRENT, atMs)!!,
         )
     }
 
@@ -117,11 +152,18 @@ internal object Reminders {
     }
 
     /** The id is the request code, so one id has one alarm. */
-    private fun alarmIntent(context: Context, id: Int, flag: Int): PendingIntent? =
+    private fun alarmIntent(
+        context: Context,
+        id: Int,
+        flag: Int,
+        atMs: Long = 0,
+    ): PendingIntent? =
         PendingIntent.getBroadcast(
             context,
             id,
-            Intent(context, LocalNotificationPublisher::class.java).putExtra(EXTRA_ID, id),
+            Intent(context, LocalNotificationPublisher::class.java)
+                .putExtra(EXTRA_ID, id)
+                .putExtra(EXTRA_AT, atMs),
             flag or PendingIntent.FLAG_IMMUTABLE,
         )
 
