@@ -33,8 +33,42 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.util.ReflectionHelpers
+
+/** Android's limit of alarms per app, checked before replacing one. */
+@Implements(AlarmManager::class)
+class LimitedAlarms : ShadowAlarmManager() {
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, at: Long, operation: PendingIntent) {
+        check(scheduledAlarms.size < limit) { "Maximum limit of concurrent alarms" }
+        super.setAndAllowWhileIdle(type, at, operation)
+    }
+
+    companion object {
+        var limit = 500
+    }
+}
+
+/** Android drops updates over its rate limit, and everything while [off]. */
+@Implements(NotificationManager::class)
+class LossyNotifications : ShadowNotificationManager() {
+    @Implementation
+    override fun notify(tag: String?, id: Int, notification: Notification) {
+        if (off) return
+        if (drop > 0 && activeNotifications.any { it.tag == tag && it.id == id }) drop--
+        else super.notify(tag, id, notification)
+    }
+
+    companion object {
+        var drop = 0
+        var off = false
+    }
+}
 
 /** Drives the plugin the way Tauri does: commands in, events out. */
 @RunWith(RobolectricTestRunner::class)
@@ -69,6 +103,10 @@ class PushNotificationsPluginTest {
         ReflectionHelpers.getField<MutableSet<String>>(Events, "armed").clear()
         ReflectionHelpers.getField<MutableMap<String, Any>>(Events, "queued").clear()
         Events.trigger = null
+        Events.host = null
+        LimitedAlarms.limit = 500
+        LossyNotifications.drop = 0
+        LossyNotifications.off = false
         ReflectionHelpers.setField(PushToken, "registration", null)
         ReflectionHelpers.setField(PushToken, "returned", null)
     }
@@ -87,6 +125,13 @@ class PushNotificationsPluginTest {
 
     /** The resolved payload; throws the message of a rejection. */
     private fun call(command: String, args: String = "{}"): JSONObject? {
+        val result = send(command, args)
+        ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        return result()!!.getOrThrow()
+    }
+
+    /** Like [call] without awaiting; null while there is no answer. */
+    private fun send(command: String, args: String): () -> Result<JSONObject?>? {
         var result: Result<JSONObject?>? = null
         val respond = { fn: Long, data: String ->
             result =
@@ -94,8 +139,7 @@ class PushNotificationsPluginTest {
                 else Result.success(if (data == "null") null else JSONObject(data))
         }
         plugin.handle!!.invoke(Invoke(0, command, 0, 1, respond, args, plugin.jsonMapper()))
-        ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
-        return result!!.getOrThrow()
+        return { result }
     }
 
     private fun rejects(command: String, args: String) =
@@ -156,6 +200,36 @@ class PushNotificationsPluginTest {
         launch(scheduleAndFire(1).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
         arm("notificationTapped")
         assertEquals(emptyList<Any>(), events)
+    }
+
+    @Test
+    fun splashForwardingItsExtrasIsOneTap() {
+        val tap = Intent().putExtra("google.message_id", "m").putExtra("route", "/x")
+        val splash = Robolectric.buildActivity(ComponentActivity::class.java, tap).create()
+        launch(Intent().putExtras(splash.get().intent))
+        arm("notificationTapped")
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun recreatedPageGetsEventsOnceItListensAgain() {
+        launch()
+        val tap = scheduleAndFire(1)
+        val activity = launch()
+        repeat(2) {
+            arm("notificationTapped")
+            events.clear()
+            activity.recreate().newIntent(Intent(tap))
+            ShadowLooper.idleMainLooper()
+            assertEquals("the new page is not listening yet", 0, events.size)
+            arm("notificationTapped")
+            assertEquals(1, events.size)
+        }
+        // Another window's page does not affect this one's listeners.
+        Robolectric.buildActivity(ComponentActivity::class.java).create().recreate()
+        activity.newIntent(Intent(tap))
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, events.size)
     }
 
     /** The system killed the app and a new notification brings it back. */
@@ -243,6 +317,43 @@ class PushNotificationsPluginTest {
         fireAlarm()
         assertEquals(listOf(3), ids("getPendingLocal"))
         assertEquals(1, manager.activeNotifications.size)
+    }
+
+    @Test
+    @Config(shadows = [LimitedAlarms::class])
+    fun alarmLimitRejectsWithoutSideEffects() {
+        launch()
+        call("scheduleLocal", """{"id":1,"title":"a","atMs":5000}""")
+        LimitedAlarms.limit = 1
+        rejects("scheduleLocal", """{"id":2,"title":"b","atMs":5000}""")
+        rejects("scheduleLocal", """{"id":1,"title":"new","atMs":9000}""")
+        launch() // sets the alarms again
+        assertEquals(listOf(1), ids("getPendingLocal"))
+        fireAlarm()
+        assertEquals(
+            "a",
+            shadowOf(manager).getNotification(1).extras.getString(Notification.EXTRA_TITLE),
+        )
+    }
+
+    @Test
+    fun corruptReminderIsDropped() {
+        app.getSharedPreferences(LEDGER_PREFS, Context.MODE_PRIVATE).edit()
+            .putString("1", "{").putString("2", """{"title":"T","atMs":5000}""").commit()
+        launch()
+        assertEquals(listOf(2), ids("getPendingLocal"))
+    }
+
+    @Test
+    fun alarmOnItsWayDoesNotConsumeTheReplacement() {
+        launch()
+        call("scheduleLocal", """{"id":1,"title":"today","atMs":5000}""")
+        val alarm = shadowOf(alarms).nextScheduledAlarm!!.operation
+        val onItsWay = Intent(shadowOf(alarm).savedIntent)
+        call("scheduleLocal", """{"id":1,"title":"tomorrow","atMs":9000}""")
+        LocalNotificationPublisher().onReceive(app, onItsWay)
+        assertEquals(0, manager.activeNotifications.size)
+        assertEquals(listOf(1), ids("getPendingLocal"))
     }
 
     @Test
@@ -376,9 +487,74 @@ class PushNotificationsPluginTest {
         assertTrue(left.timeoutAfter in 1..60_000)
         assertEquals(0, left.flags and Notification.FLAG_ONGOING_EVENT)
 
+        // The system's timer for the ended one still runs, under the same key.
         call("startLiveActivity", """{"id":"x","title":"again","state":{}}""")
+        assertTrue(live("x").notification.timeoutAfter > 60_000)
         assertEquals(listOf("x"), ids("getLiveActivities"))
         call("endLiveActivity", """{"id":"x"}""")
+        assertEquals(0, manager.activeNotifications.size)
+    }
+
+    private fun statusOf(id: String) =
+        live(id).notification.extras.getString(Notification.EXTRA_TEXT)
+
+    @Test
+    @Config(shadows = [LossyNotifications::class])
+    fun droppedChangesArePostedAgain() {
+        launch()
+        call("startLiveActivity", """{"id":"x","title":"t","state":{"status":"0"}}""")
+        LossyNotifications.drop = 1
+        call("updateLiveActivity", """{"id":"x","state":{"status":"1"}}""")
+        assertEquals("1", statusOf("x"))
+
+        LossyNotifications.drop = 100
+        rejects("updateLiveActivity", """{"id":"x","state":{"status":"2"}}""")
+        assertTrue("posts in 4 s: ${100 - LossyNotifications.drop}", LossyNotifications.drop > 94)
+
+        LossyNotifications.drop = 1
+        val dismissAt = System.currentTimeMillis() + 60_000
+        call("endLiveActivity", """{"id":"x","dismissAtMs":$dismissAt}""")
+        assertEquals(emptyList<Any>(), ids("getLiveActivities"))
+    }
+
+    @Test
+    @Config(shadows = [LossyNotifications::class])
+    fun laterChangeReplacesAWaitingOne() {
+        launch()
+        call("startLiveActivity", """{"id":"x","title":"t","state":{}}""")
+        LossyNotifications.drop = 1
+        val older = send("updateLiveActivity", """{"id":"x","state":{"status":"1"}}""")
+        assertNull(older())
+        call("updateLiveActivity", """{"id":"x","state":{"status":"2"}}""")
+        assertTrue(older()!!.isSuccess)
+        assertEquals("2", statusOf("x"))
+    }
+
+    @Test
+    @Config(shadows = [LossyNotifications::class])
+    fun startWaitsUntilItIsShown() {
+        launch()
+        LossyNotifications.off = true
+        val start = """{"id":"x","title":"t","state":{}}"""
+        val first = send("startLiveActivity", start)
+        assertTrue("already starting", send("startLiveActivity", start)()!!.isFailure)
+        assertNull(first())
+        ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(first()!!.isFailure)
+        LossyNotifications.off = false
+        call("startLiveActivity", start)
+    }
+
+    @Test
+    @Config(shadows = [LossyNotifications::class])
+    fun waitingUpdateDoesNotUndoADismissal() {
+        launch()
+        call("startLiveActivity", """{"id":"x","title":"t","state":{}}""")
+        LossyNotifications.drop = 1
+        val update = send("updateLiveActivity", """{"id":"x","state":{"status":"1"}}""")
+        manager.cancel(live("x").tag, 0)
+        ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(update()!!.isFailure)
         assertEquals(0, manager.activeNotifications.size)
     }
 
