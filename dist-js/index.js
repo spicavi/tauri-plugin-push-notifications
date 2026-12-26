@@ -130,7 +130,8 @@ async function updateLiveActivity(id, state) {
         update: { id, state },
     });
 }
-/** End an activity. Without `dismissAtMs` it disappears immediately. An
+/** End an activity. Without `dismissAtMs` it disappears immediately;
+ *  the OS keeps it for at most 4 hours. An
  *  unknown id is a no-op. */
 async function endLiveActivity(id, options = {}) {
     await invoke('plugin:push-notifications|end_live_activity', {

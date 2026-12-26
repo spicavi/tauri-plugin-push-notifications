@@ -118,7 +118,8 @@ export declare function startLiveActivity(activity: LiveActivity): Promise<void>
 /** Replace the activity's whole state; omitted fields are cleared. Rejects if
  *  the id is not live. */
 export declare function updateLiveActivity(id: string, state: LiveActivityState): Promise<void>;
-/** End an activity. Without `dismissAtMs` it disappears immediately. An
+/** End an activity. Without `dismissAtMs` it disappears immediately;
+ *  the OS keeps it for at most 4 hours. An
  *  unknown id is a no-op. */
 export declare function endLiveActivity(id: string, options?: {
     state?: LiveActivityState;

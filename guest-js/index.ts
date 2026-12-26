@@ -266,7 +266,8 @@ export async function updateLiveActivity(
 	});
 }
 
-/** End an activity. Without `dismissAtMs` it disappears immediately. An
+/** End an activity. Without `dismissAtMs` it disappears immediately;
+ *  the OS keeps it for at most 4 hours. An
  *  unknown id is a no-op. */
 export async function endLiveActivity(
 	id: string,

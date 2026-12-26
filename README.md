@@ -234,7 +234,8 @@ an APNs live activity push whose `content-state` has the same shape as `state`
 
 On Android, don't update more than about once a second: the system drops
 frequent updates. Users can swipe an activity away on Android 14+, after which
-updating it rejects.
+updating it rejects. An ended activity stays for at most 4 hours, whatever
+`dismissAtMs` says.
 
 ## Why every command is async
 
