@@ -28,6 +28,9 @@ import org.json.JSONObject
 /** Holds the event payload, as JSON, of a notification this plugin posted. */
 private const val EXTRA_TAP = "app.tauri.pushnotifications.tap"
 
+/** Marks an intent whose tap has been delivered. */
+private const val EXTRA_READ = "app.tauri.pushnotifications.read"
+
 /** Opens the app and delivers a tap. [key] must be unique per notification. */
 internal fun tapIntent(
     context: Context,
@@ -90,11 +93,17 @@ class NotificationTapObserver : ContentProvider(), Application.ActivityLifecycle
             val replayed = it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
             if (savedInstanceState == null && !replayed) deliver(it)
         }
+        Events.pageCreated(activity)
         (activity as? ComponentActivity)?.addOnNewIntentListener { deliver(it) }
     }
 
     private fun deliver(intent: Intent) {
-        readTap(intent)?.let { Events.emit(EVENT_TAPPED, it) }
+        if (intent.hasExtra(EXTRA_READ)) return
+        val tap = readTap(intent) ?: return
+        // A splash activity may forward its extras to the next one. FCM's own
+        // are left in place: its SDK reads them to count opens once.
+        intent.putExtra(EXTRA_READ, true)
+        Events.emit(EVENT_TAPPED, tap)
     }
 
     override fun onActivityStarted(activity: Activity) {}
@@ -102,7 +111,9 @@ class NotificationTapObserver : ContentProvider(), Application.ActivityLifecycle
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivityStopped(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-    override fun onActivityDestroyed(activity: Activity) {}
+    override fun onActivityDestroyed(activity: Activity) {
+        if (activity.isChangingConfigurations) Events.pageReplaced(activity)
+    }
 
     override fun query(
         uri: Uri,

@@ -107,6 +107,10 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
     private val handler = Handler(Looper.getMainLooper())
     private val liveActivities = LiveActivities(activity.applicationContext)
 
+    init {
+        Events.host = activity
+    }
+
     override fun load(webView: WebView) {
         super.load(webView)
         Events.trigger = ::trigger

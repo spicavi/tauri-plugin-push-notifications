@@ -9,6 +9,7 @@
 
 package app.tauri.pushnotifications
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import app.tauri.plugin.JSObject
@@ -28,6 +29,23 @@ internal object Events {
 
     /** The loaded plugin's `trigger`. */
     var trigger: ((String, JSObject) -> Unit)? = null
+
+    /** The activity showing the plugin's page. Tauri keeps one plugin for the
+     *  life of the process and does not tell it about a new activity. */
+    var host: Activity? = null
+
+    /** A configuration change destroyed [activity]. Its page loads again in a
+     *  new one, so queue until that page has registered its listeners. */
+    fun pageReplaced(activity: Activity) {
+        if (activity !== host) return
+        host = null
+        armed.clear()
+    }
+
+    /** Android creates the replacement right after destroying the old one. */
+    fun pageCreated(activity: Activity) {
+        if (host == null) host = activity
+    }
 
     fun emit(event: String, payload: JSObject) {
         handler.post {
