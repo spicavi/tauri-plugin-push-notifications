@@ -75,12 +75,17 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
     private var queuedReceives: [NotificationPayload] = []
     private var queuedTaps: [NotificationPayload] = []
 
+    /// The notification-center delegate must be set before the app finishes
+    /// launching, or iOS may drop the cold-start tap. Tauri creates plugins
+    /// before that, but on the scene life cycle it only calls `load` later.
+    public override init() {
+        super.init()
+        UNUserNotificationCenter.current().delegate = self
+    }
+
     public override func load(webview: WKWebView) {
         PushNotificationsPlugin.shared = self
-        // The notification-center delegate must exist before the first
-        // delivery — including the cold-start tap, which UNUserNotification-
-        // Center replays shortly after launch to whoever the delegate is.
-        // Plugin load runs during application startup, early enough.
+        // Again, in case another plugin took the role since `init`.
         UNUserNotificationCenter.current().delegate = self
         Self.installAppDelegateHooks()
     }
@@ -347,8 +352,10 @@ extension UNAuthorizationStatus {
     }
 }
 
+// Public, or Xcode 27 release builds make the symbol local and Rust fails to
+// link against it.
 @_cdecl("init_plugin_push_notifications")
-func initPlugin() -> Plugin {
+public func initPlugin() -> Plugin {
     if #available(iOS 15.0, *) {
         return PushNotificationsPlugin()
     }
