@@ -184,7 +184,8 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
     /** Called from Rust when the page goes away. */
     @Command
     fun stopNotificationEvents(invoke: Invoke) {
-        Events.disarm { invoke.resolve() }
+        val args = invoke.parseArgs(StartEventsArgs::class.java)
+        Events.disarm(args.event) { invoke.resolve() }
     }
 
     // MARK: Local scheduled notifications (reminders)

@@ -1,9 +1,12 @@
+use std::sync::Mutex;
+
 use serde::de::DeserializeOwned;
 use tauri::{
     plugin::{PluginApi, PluginHandle},
     AppHandle, Runtime,
 };
 
+use crate::armed::Armed;
 use crate::models::*;
 
 #[cfg(target_os = "ios")]
@@ -19,11 +22,11 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
         api.register_android_plugin("app.tauri.pushnotifications", "PushNotificationsPlugin")?;
     #[cfg(target_os = "ios")]
     let handle = api.register_ios_plugin(init_plugin_push_notifications)?;
-    Ok(PushNotifications(handle))
+    Ok(PushNotifications(handle, Mutex::default()))
 }
 
 /// Access to the push-notifications APIs on mobile.
-pub struct PushNotifications<R: Runtime>(PluginHandle<R>);
+pub struct PushNotifications<R: Runtime>(PluginHandle<R>, Mutex<Armed>);
 
 impl<R: Runtime> PushNotifications<R> {
     // Method names are camelCase to match the @objc / @Command methods on
@@ -137,15 +140,25 @@ impl<R: Runtime> PushNotifications<R> {
             .map_err(Into::into)
     }
 
-    /// The page is gone. Mobile apps have one webview, so this disarms every
-    /// event; Tauri keeps the old page's channels, which no longer deliver.
-    pub(crate) fn forget_webview(&self, _webview: String) {
+    pub(crate) fn remember_armed(&self, webview: String, event: Option<String>) {
+        self.1.lock().unwrap().add(webview, event);
+    }
+
+    /// The page in `webview` is gone. Tauri keeps its channels, which no
+    /// longer deliver, so disarm what only that page listened to.
+    pub(crate) fn forget_webview(&self, webview: String) {
+        let events = self.1.lock().unwrap().forget(&webview);
         let handle = self.0.clone();
         // Called on the main thread, which must not wait for the native side.
         tauri::async_runtime::spawn(async move {
-            let _ = handle
-                .run_mobile_plugin_async::<()>("stopNotificationEvents", ())
-                .await;
+            for event in events {
+                let _ = handle
+                    .run_mobile_plugin_async::<()>(
+                        "stopNotificationEvents",
+                        StartEventsArgs { event },
+                    )
+                    .await;
+            }
         });
     }
 }

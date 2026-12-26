@@ -66,10 +66,11 @@ internal object Events {
         }
     }
 
-    /** The page is gone: queue until the next one has registered. */
-    fun disarm(done: () -> Unit) {
+    /** The last page listening to [event] (all of them if null) is gone:
+     *  queue until the next one has registered. */
+    fun disarm(event: String?, done: () -> Unit) {
         handler.post {
-            armed.clear()
+            if (event == null) armed.clear() else armed.remove(event)
             done()
         }
     }

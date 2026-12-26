@@ -42,6 +42,8 @@ mod desktop;
 #[cfg(mobile)]
 mod mobile;
 
+#[cfg(any(mobile, test))]
+mod armed;
 mod commands;
 mod error;
 mod models;
@@ -111,7 +113,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 .forget_webview(webview.label().to_owned());
         }
     });
-    #[cfg(target_os = "macos")]
+    #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.on_event(|app, event| {
         if let tauri::RunEvent::WindowEvent {
             label,

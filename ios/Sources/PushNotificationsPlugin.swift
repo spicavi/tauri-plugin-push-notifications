@@ -191,11 +191,12 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Called from Rust when the page goes away: queue until the next page
-    /// has registered its own listeners.
-    @objc public func stopNotificationEvents(_ invoke: Invoke) {
+    /// Called from Rust when the last page listening to an event goes away:
+    /// queue until the next page has registered its own listeners.
+    @objc public func stopNotificationEvents(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(StartEventsArgs.self)
         DispatchQueue.main.async { [weak self] in
-            self?.armed.removeAll()
+            self?.armed.subtract(args.event.map { [$0] } ?? PushEvent.allCases)
             invoke.resolve()
         }
     }

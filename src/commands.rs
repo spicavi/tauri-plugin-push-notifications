@@ -30,8 +30,15 @@ pub(crate) async fn register_for_push<R: Runtime>(app: AppHandle<R>) -> Result<P
 #[command]
 pub(crate) async fn start_notification_events<R: Runtime>(
     app: AppHandle<R>,
+    webview: tauri::Webview<R>,
     event: Option<String>,
 ) -> Result<()> {
+    #[cfg(mobile)]
+    app.push_notifications()
+        .remember_armed(webview.label().to_owned(), event.clone());
+    // Desktop ties each listener to its webview instead.
+    #[cfg(desktop)]
+    let _ = webview;
     app.push_notifications()
         .start_notification_events(event)
         .await

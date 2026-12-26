@@ -91,7 +91,11 @@ async function listen(event, handler) {
     const unregister = listener.unregister.bind(listener);
     restores.set(listener, async () => {
         await unregister().catch(() => { });
-        listener.channelId = (await register()).channelId;
+        const renewed = await register();
+        // Unregistered in the meantime.
+        if (!restores.has(listener))
+            return renewed.unregister();
+        listener.channelId = renewed.channelId;
         await armDelivery(event);
     });
     listener.unregister = () => {
