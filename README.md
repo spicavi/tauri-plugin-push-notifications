@@ -55,6 +55,8 @@ function.
   entitlement) to the app. Registration rejects without it.
 - If the build fails on Xcode 27 with `'OpenGLES/EAGL.h' file not found`, run
   `cargo update -p swift-rs` in `src-tauri` (1.0.9 fixes it).
+- Apps built with the iOS 27 SDK need a recent Tauri (2.13.1 works). Older
+  versions, such as 2.11.5, are killed at launch on iOS 27.
 - For live activities, add the widget extension from
   [`templates/ios-live-activity`](templates/ios-live-activity/README.md).
 
