@@ -63,7 +63,13 @@ function.
 - For push, configure Firebase in your app: `google-services.json` plus the
   `com.google.gms.google-services` Gradle plugin. Registration rejects without
   it; everything else works.
-- The plugin's manifest merges the FCM service and the permissions it needs.
+- The plugin's manifest merges the FCM service and the permissions it needs:
+  `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (reminders survive a reboot)
+  and `POST_PROMOTED_NOTIFICATIONS` (Live Updates).
+- Tapping a push from the tray delivers only its `data`: FCM drops `title` and
+  `body`. Put them in `data` too if you need them there.
+- Data-only messages that arrive in the background are dropped. Send a
+  notification message for anything the user must see.
 
 ### macOS
 
@@ -219,6 +225,10 @@ On iOS, `enablePush` requests a push token for that activity, delivered through
 an APNs live activity push whose `content-state` has the same shape as `state`
 (`status`, `progress`, `endsAtMs`, `data`). The
 [template README](templates/ios-live-activity/README.md) covers the widget.
+
+On Android, don't update more than about once a second: the system drops
+frequent updates. Users can swipe an activity away on Android 14+, after which
+updating it rejects.
 
 ## Why every command is async
 

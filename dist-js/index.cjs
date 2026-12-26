@@ -25,7 +25,8 @@ async function requestPermission() {
  * token on iOS and macOS, the FCM registration token on Android. Hand it to your
  * server; it is the address notifications are sent to.
  *
- * Rejects when permission is not granted, when the app lacks the platform
+ * Rejects when permission is not granted (Android still returns the token,
+ * but nothing shows until it is), when the app lacks the platform
  * prerequisites (iOS: the `aps-environment` entitlement; Android: Firebase
  * configuration), or on Windows, Linux and unbundled macOS.
  *
@@ -37,11 +38,9 @@ async function registerForPush() {
     return registration.token;
 }
 /**
- * Schedule an OS-local notification. iOS: `UNTimeIntervalNotificationTrigger`
- * (survives app termination, not device restart-before-fire edge cases).
- * Android: inexact `AlarmManager` while-idle alarm (minute-ish precision; does
- * NOT survive reboot) — resync by re-scheduling on every launch.
- * macOS: as iOS. Windows and Linux: rejects with `Unsupported`.
+ * Schedule an OS-local notification. Survives restarts of the app and the
+ * device. Android fires inexactly (minute-ish), and shows reminders missed
+ * while the device was off once it is back. Windows and Linux: rejects.
  */
 async function scheduleLocalNotification(notification) {
     await core.invoke('plugin:push-notifications|schedule_local', { notification });
@@ -50,8 +49,7 @@ async function scheduleLocalNotification(notification) {
 async function cancelLocalNotifications(ids) {
     await core.invoke('plugin:push-notifications|cancel_local', { ids });
 }
-/** Ids of scheduled-but-not-yet-fired local notifications. Advisory on
- *  Android (a ledger — reboot drops alarms without updating it). */
+/** Ids of scheduled-but-not-yet-fired local notifications. */
 async function getPendingLocalNotifications() {
     const pending = await core.invoke('plugin:push-notifications|get_pending_local');
     return pending.ids;
