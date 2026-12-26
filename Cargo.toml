@@ -12,7 +12,10 @@ repository = "https://github.com/spicavi/tauri-plugin-push-notifications"
 keywords = ["tauri", "tauri-plugin", "push", "apns", "fcm"]
 categories = ["api-bindings"]
 exclude = [
+  "/.github",
+  "/docs",
   "/examples",
+  "/templates",
   "/dist-js",
   "/guest-js",
   "/node_modules",
@@ -22,6 +25,7 @@ exclude = [
   "/android/build",
   "/android/.gradle",
   "/android/.tauri",
+  "/android/src/test",
   "package.json",
   "pnpm-lock.yaml",
   "tsconfig.json",
