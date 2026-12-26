@@ -11,9 +11,9 @@
 //  cold-start tap that launched the app.
 //
 //  Delivery contract: `trigger()` reaches registered JS channels only, so
-//  every event is queued until the guest bindings call
-//  `startNotificationEvents` (right after the first listener registers),
-//  then queued events replay in order. All shared state is confined to the
+//  each event is queued until the guest bindings arm it with
+//  `startNotificationEvents` (right after its listener registers), then
+//  queued events replay in order. All shared state is confined to the
 //  main queue — command handlers hop onto it and never block it.
 //
 
@@ -41,6 +41,26 @@ struct NotificationPayload: Encodable {
     let data: [String: String]
 }
 
+/// The events of guest-js/index.ts, by their JS names.
+enum PushEvent: String, Decodable, CaseIterable {
+    case notificationReceived
+    case notificationTapped
+    case pushTokenRefreshed
+}
+
+struct StartEventsArgs: Decodable {
+    /// nil arms every event.
+    let event: PushEvent?
+}
+
+struct PermissionDetailsPayload: Encodable {
+    let status: String
+}
+
+struct BadgeCountArgs: Decodable {
+    let count: Int
+}
+
 struct ScheduleLocalArgs: Decodable {
     /// Stable i32 — re-scheduling the same id replaces the pending request.
     let id: Int
@@ -62,18 +82,20 @@ struct PendingLocalPayload: Encodable {
 
 @available(iOS 15.0, *)
 class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
-    /// The instance the swizzled AppDelegate hooks report back to. A Tauri
-    /// app registers exactly one instance of a plugin.
-    private static weak var shared: PushNotificationsPlugin?
+    /// The instance the swizzled AppDelegate hooks and live activities report
+    /// back to. A Tauri app registers exactly one instance of a plugin.
+    static weak var shared: PushNotificationsPlugin?
 
     /// `registerForPush` invokes awaiting the APNs token callback.
     private var pendingRegistrations: [Invoke] = []
 
-    /// Events that fired before JS armed delivery (`startNotificationEvents`)
-    /// — most importantly the cold-start tap that launched the app.
-    private var armed = false
-    private var queuedReceives: [NotificationPayload] = []
-    private var queuedTaps: [NotificationPayload] = []
+    /// The last APNs token seen by this process.
+    private var lastToken: String?
+
+    /// Events JS armed with `startNotificationEvents`, and what fired before
+    /// that — most importantly the cold-start tap that launched the app.
+    private var armed: Set<PushEvent> = []
+    private var queued: [PushEvent: [any Encodable]] = [:]
 
     /// The notification-center delegate must be set before the app finishes
     /// launching, or iOS may drop the cold-start tap. Tauri creates plugins
@@ -130,23 +152,69 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
     }
 
     /// Called by the guest bindings right after a JS listener registers:
-    /// replay everything queued while no channel existed, then deliver live.
-    @objc public func startNotificationEvents(_ invoke: Invoke) {
+    /// replay what that event queued while it had no channel, then deliver
+    /// live. Other events stay queued for their own listener.
+    @objc public func startNotificationEvents(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(StartEventsArgs.self)
         DispatchQueue.main.async { [weak self] in
-            guard let self = self else {
-                invoke.resolve()
-                return
+            for event in args.event.map({ [$0] }) ?? PushEvent.allCases {
+                self?.armed.insert(event)
+                for payload in self?.queued.removeValue(forKey: event) ?? [] {
+                    self?.emit(event, payload)
+                }
             }
-            self.armed = true
-            for payload in self.queuedReceives {
-                try? self.trigger("notificationReceived", data: payload)
-            }
-            self.queuedReceives.removeAll()
-            for payload in self.queuedTaps {
-                try? self.trigger("notificationTapped", data: payload)
-            }
-            self.queuedTaps.removeAll()
             invoke.resolve()
+        }
+    }
+
+    // MARK: Permission details, settings, badge
+
+    @objc public func permissionStatus(_ invoke: Invoke) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status: String
+            switch settings.authorizationStatus {
+            case .notDetermined: status = "prompt"
+            case .provisional: status = "provisional"
+            case .authorized, .ephemeral: status = "granted"
+            default: status = "denied"
+            }
+            invoke.resolve(PermissionDetailsPayload(status: status))
+        }
+    }
+
+    @objc public func openNotificationSettings(_ invoke: Invoke) {
+        DispatchQueue.main.async {
+            let page: String
+            if #available(iOS 16.0, *) {
+                page = UIApplication.openNotificationSettingsURLString
+            } else {
+                page = UIApplication.openSettingsURLString
+            }
+            UIApplication.shared.open(URL(string: page)!) { opened in
+                if opened {
+                    invoke.resolve()
+                } else {
+                    invoke.reject("could not open the notification settings")
+                }
+            }
+        }
+    }
+
+    @objc public func setBadgeCount(_ invoke: Invoke) throws {
+        let count = try invoke.parseArgs(BadgeCountArgs.self).count
+        if #available(iOS 16.0, *) {
+            UNUserNotificationCenter.current().setBadgeCount(count) { error in
+                if let error = error {
+                    invoke.reject("setting the badge failed: \(error.localizedDescription)")
+                } else {
+                    invoke.resolve()
+                }
+            }
+        } else {
+            DispatchQueue.main.async {
+                UIApplication.shared.applicationIconBadgeNumber = count
+                invoke.resolve()
+            }
         }
     }
 
@@ -199,9 +267,13 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
     // MARK: APNs registration callbacks (via the AppDelegate hooks)
 
     fileprivate func apnsTokenReceived(_ deviceToken: Data) {
-        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        let token = deviceToken.hexString
         let waiting = pendingRegistrations
         pendingRegistrations.removeAll()
+        if waiting.isEmpty, token != lastToken {
+            emit(.pushTokenRefreshed, RegistrationPayload(token: token))
+        }
+        lastToken = token
         for invoke in waiting {
             invoke.resolve(RegistrationPayload(token: token))
         }
@@ -234,7 +306,7 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
         }
         let payload = Self.payload(from: notification.request.content)
         DispatchQueue.main.async { [weak self] in
-            self?.emitOrQueue("notificationReceived", payload, queue: \.queuedReceives)
+            self?.emit(.notificationReceived, payload)
         }
         completionHandler([])
     }
@@ -250,22 +322,18 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             let payload = Self.payload(from: response.notification.request.content)
             DispatchQueue.main.async { [weak self] in
-                self?.emitOrQueue("notificationTapped", payload, queue: \.queuedTaps)
+                self?.emit(.notificationTapped, payload)
             }
         }
         completionHandler()
     }
 
-    /// Main-queue only. Deliver live once armed; queue before that.
-    private func emitOrQueue(
-        _ event: String,
-        _ payload: NotificationPayload,
-        queue: ReferenceWritableKeyPath<PushNotificationsPlugin, [NotificationPayload]>
-    ) {
-        if armed {
-            try? trigger(event, data: payload)
+    /// Main-queue only. Deliver live once the event is armed; queue before.
+    func emit(_ event: PushEvent, _ payload: any Encodable) {
+        if armed.contains(event) {
+            try? trigger(event.rawValue, data: payload)
         } else {
-            self[keyPath: queue].append(payload)
+            queued[event, default: []].append(payload)
         }
     }
 
@@ -350,6 +418,11 @@ extension UNAuthorizationStatus {
     fileprivate var grantsDelivery: Bool {
         self == .authorized || self == .provisional || self == .ephemeral
     }
+}
+
+extension Data {
+    /// The lowercase hex form APNs senders address tokens by.
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
 }
 
 // Public, or Xcode 27 release builds make the symbol local and Rust fails to
