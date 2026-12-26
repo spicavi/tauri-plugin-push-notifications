@@ -31,7 +31,10 @@ use tauri::{
 
 pub use models::*;
 
-#[cfg(desktop)]
+#[cfg(all(desktop, not(target_os = "macos")))]
+mod desktop;
+#[cfg(target_os = "macos")]
+#[path = "macos/mod.rs"]
 mod desktop;
 #[cfg(mobile)]
 mod mobile;
@@ -74,6 +77,17 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::schedule_local,
             commands::cancel_local,
             commands::get_pending_local,
+            commands::permission_status,
+            commands::open_notification_settings,
+            commands::set_badge_count,
+            commands::start_live_activity,
+            commands::update_live_activity,
+            commands::end_live_activity,
+            commands::get_live_activities,
+            #[cfg(target_os = "macos")]
+            commands::register_listener,
+            #[cfg(target_os = "macos")]
+            commands::remove_listener,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

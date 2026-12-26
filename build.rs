@@ -13,6 +13,14 @@ const COMMANDS: &[&str] = &[
     "schedule_local",
     "cancel_local",
     "get_pending_local",
+    "permission_status",
+    "open_notification_settings",
+    "set_badge_count",
+    // Live Activities (iOS) / Live Updates (Android).
+    "start_live_activity",
+    "update_live_activity",
+    "end_live_activity",
+    "get_live_activities",
 ];
 
 fn main() {

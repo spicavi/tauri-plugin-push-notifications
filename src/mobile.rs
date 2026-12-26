@@ -58,9 +58,11 @@ impl<R: Runtime> PushNotifications<R> {
     /// queued before it (foreground receives, and most importantly the
     /// cold-start tap that launched the app — `trigger()` only reaches
     /// registered channels, so firing it earlier would drop the event).
-    pub async fn start_notification_events(&self) -> crate::Result<()> {
+    /// Only `event` is armed, so other events stay queued for their own
+    /// listener; `None` arms everything (guest bindings before 0.3).
+    pub async fn start_notification_events(&self, event: Option<String>) -> crate::Result<()> {
         self.0
-            .run_mobile_plugin_async("startNotificationEvents", ())
+            .run_mobile_plugin_async("startNotificationEvents", StartEventsArgs { event })
             .await
             .map_err(Into::into)
     }
@@ -82,6 +84,55 @@ impl<R: Runtime> PushNotifications<R> {
     pub async fn get_pending_local(&self) -> crate::Result<PendingLocal> {
         self.0
             .run_mobile_plugin_async("getPendingLocal", ())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn permission_status(&self) -> crate::Result<PermissionDetails> {
+        self.0
+            .run_mobile_plugin_async("permissionStatus", ())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn open_notification_settings(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin_async("openNotificationSettings", ())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn set_badge_count(&self, count: u32) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin_async("setBadgeCount", BadgeCountArgs { count })
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn start_live_activity(&self, activity: LiveActivity) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin_async("startLiveActivity", activity)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn update_live_activity(&self, update: LiveActivityUpdate) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin_async("updateLiveActivity", update)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn end_live_activity(&self, end: LiveActivityEnd) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin_async("endLiveActivity", end)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn get_live_activities(&self) -> crate::Result<ActiveLiveActivities> {
+        self.0
+            .run_mobile_plugin_async("getLiveActivities", ())
             .await
             .map_err(Into::into)
     }

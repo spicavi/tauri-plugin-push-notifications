@@ -11,6 +11,10 @@ Default permissions for the push-notifications plugin.
   `start_notification_events`).
 - Local scheduled notifications (`schedule_local`, `cancel_local`,
   `get_pending_local`) — OS-local reminders, no server involved.
+- Permission details and OS settings (`permission_status`,
+  `open_notification_settings`) and the app badge (`set_badge_count`).
+- Live activities (`start_live_activity`, `update_live_activity`,
+  `end_live_activity`, `get_live_activities`).
 
 Note: these are Tauri IPC permissions. Delivery is additionally gated by the
 OS notification permission — nothing arrives unless the user granted the
@@ -27,6 +31,13 @@ system prompt.
 - `allow-schedule-local`
 - `allow-cancel-local`
 - `allow-get-pending-local`
+- `allow-permission-status`
+- `allow-open-notification-settings`
+- `allow-set-badge-count`
+- `allow-start-live-activity`
+- `allow-update-live-activity`
+- `allow-end-live-activity`
+- `allow-get-live-activities`
 
 ## Permission Table
 
@@ -59,6 +70,58 @@ Enables the cancel_local command without any pre-configured scope.
 <td>
 
 Denies the cancel_local command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:allow-end-live-activity`
+
+</td>
+<td>
+
+Enables the end_live_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-end-live-activity`
+
+</td>
+<td>
+
+Denies the end_live_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:allow-get-live-activities`
+
+</td>
+<td>
+
+Enables the get_live_activities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-get-live-activities`
+
+</td>
+<td>
+
+Denies the get_live_activities command without any pre-configured scope.
 
 </td>
 </tr>
@@ -111,6 +174,58 @@ Enables the is_permission_granted command without any pre-configured scope.
 <td>
 
 Denies the is_permission_granted command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:allow-open-notification-settings`
+
+</td>
+<td>
+
+Enables the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-open-notification-settings`
+
+</td>
+<td>
+
+Denies the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:allow-permission-status`
+
+</td>
+<td>
+
+Enables the permission_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-permission-status`
+
+</td>
+<td>
+
+Denies the permission_status command without any pre-configured scope.
 
 </td>
 </tr>
@@ -248,6 +363,58 @@ Denies the schedule_local command without any pre-configured scope.
 <tr>
 <td>
 
+`push-notifications:allow-set-badge-count`
+
+</td>
+<td>
+
+Enables the set_badge_count command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-set-badge-count`
+
+</td>
+<td>
+
+Denies the set_badge_count command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:allow-start-live-activity`
+
+</td>
+<td>
+
+Enables the start_live_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-start-live-activity`
+
+</td>
+<td>
+
+Denies the start_live_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `push-notifications:allow-start-notification-events`
 
 </td>
@@ -267,6 +434,32 @@ Enables the start_notification_events command without any pre-configured scope.
 <td>
 
 Denies the start_notification_events command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:allow-update-live-activity`
+
+</td>
+<td>
+
+Enables the update_live_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push-notifications:deny-update-live-activity`
+
+</td>
+<td>
+
+Denies the update_live_activity command without any pre-configured scope.
 
 </td>
 </tr>

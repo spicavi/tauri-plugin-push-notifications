@@ -72,3 +72,62 @@ export declare function onNotificationReceived(handler: (notification: PushNotif
  * deep-link fields here.
  */
 export declare function onNotificationTapped(handler: (notification: PushNotification) => void): Promise<PluginListener>;
+/**
+ * The OS replaced this device's push token while the app was running. Send
+ * the new one to your server. Still call {@link registerForPush} on launch.
+ */
+export declare function onPushTokenRefreshed(handler: (event: {
+    token: string;
+}) => void): Promise<PluginListener>;
+/** `prompt`: never asked. `denied`: only OS settings can change it.
+ *  `provisional` (Apple): delivered quietly without having prompted. */
+export type NotificationPermission = 'prompt' | 'denied' | 'granted' | 'provisional';
+/** Detailed notification permission. Windows and Linux: `denied`. */
+export declare function getPermissionStatus(): Promise<NotificationPermission>;
+/** Open this app's notification settings in the OS settings app. */
+export declare function openNotificationSettings(): Promise<void>;
+/** Set the app icon badge; `0` clears it. Rejects on Android, Windows and
+ *  Linux, which have no portable badge API. */
+export declare function setBadgeCount(count: number): Promise<void>;
+/** The changing part of a live activity. */
+export interface LiveActivityState {
+    status?: string;
+    /** 0 to 1. */
+    progress?: number;
+    /** Epoch milliseconds the activity counts down to. */
+    endsAtMs?: number;
+    data?: Record<string, string>;
+}
+export interface LiveActivity {
+    /** Your own id. Starting an id that is already live rejects. */
+    id: string;
+    /** Fixed for the activity's lifetime. */
+    title: string;
+    state?: LiveActivityState;
+    /** iOS: request a push token for this activity, delivered through
+     *  {@link onLiveActivityPushToken}. Ignored on Android. */
+    enablePush?: boolean;
+}
+/**
+ * Start a live activity: ActivityKit on iOS 16.2+ (the app must include the
+ * widget extension, see the README), an ongoing progress notification on
+ * Android (a Live Update on Android 16+). Rejects on desktop.
+ */
+export declare function startLiveActivity(activity: LiveActivity): Promise<void>;
+/** Replace the activity's whole state; omitted fields are cleared. Rejects if
+ *  the id is not live. */
+export declare function updateLiveActivity(id: string, state: LiveActivityState): Promise<void>;
+/** End an activity. Without `dismissAtMs` it disappears immediately. An
+ *  unknown id is a no-op. */
+export declare function endLiveActivity(id: string, options?: {
+    state?: LiveActivityState;
+    dismissAtMs?: number;
+}): Promise<void>;
+/** Ids of live activities, including ones started before an app restart. */
+export declare function getLiveActivities(): Promise<string[]>;
+/** iOS: an activity's push token was issued or rotated. Send it to your
+ *  server, which uses it to update that activity remotely. */
+export declare function onLiveActivityPushToken(handler: (event: {
+    id: string;
+    token: string;
+}) => void): Promise<PluginListener>;

@@ -123,18 +123,19 @@ export async function getPendingLocalNotifications(): Promise<number[]> {
 // ---------------------------------------------------------------------------
 
 /**
- * Arm native event delivery. `trigger()` only reaches registered channels,
+ * Arm native delivery of one event; the others stay queued for their own
+ * listener. `trigger()` only reaches registered channels,
  * so anything that fired before the first listener existed (most importantly
  * the cold-start tap that launched the app) is queued natively and replayed
  * the moment this runs. Idempotent; failures are swallowed (desktop hosts
  * have nothing to arm).
  */
-async function armDelivery(): Promise<void> {
-	await invoke('plugin:push-notifications|start_notification_events').catch(
-		() => {
-			/* desktop / arming is best-effort */
-		},
-	);
+async function armDelivery(event: string): Promise<void> {
+	await invoke('plugin:push-notifications|start_notification_events', {
+		event,
+	}).catch(() => {
+		/* desktop / arming is best-effort */
+	});
 }
 
 /**
@@ -151,7 +152,7 @@ export async function onNotificationReceived(
 		'notificationReceived',
 		handler,
 	);
-	await armDelivery();
+	await armDelivery('notificationReceived');
 	return listener;
 }
 
@@ -168,6 +169,131 @@ export async function onNotificationTapped(
 		'notificationTapped',
 		handler,
 	);
-	await armDelivery();
+	await armDelivery('notificationTapped');
+	return listener;
+}
+
+/**
+ * The OS replaced this device's push token while the app was running. Send
+ * the new one to your server. Still call {@link registerForPush} on launch.
+ */
+export async function onPushTokenRefreshed(
+	handler: (event: { token: string }) => void,
+): Promise<PluginListener> {
+	const listener = await addPluginListener(
+		'push-notifications',
+		'pushTokenRefreshed',
+		handler,
+	);
+	await armDelivery('pushTokenRefreshed');
+	return listener;
+}
+
+// ---------------------------------------------------------------------------
+// Permission details, settings, badge
+// ---------------------------------------------------------------------------
+
+/** `prompt`: never asked. `denied`: only OS settings can change it.
+ *  `provisional` (Apple): delivered quietly without having prompted. */
+export type NotificationPermission =
+	| 'prompt'
+	| 'denied'
+	| 'granted'
+	| 'provisional';
+
+/** Detailed notification permission. Windows and Linux: `denied`. */
+export async function getPermissionStatus(): Promise<NotificationPermission> {
+	const details = await invoke<{ status: NotificationPermission }>(
+		'plugin:push-notifications|permission_status',
+	);
+	return details.status;
+}
+
+/** Open this app's notification settings in the OS settings app. */
+export async function openNotificationSettings(): Promise<void> {
+	await invoke('plugin:push-notifications|open_notification_settings');
+}
+
+/** Set the app icon badge; `0` clears it. Rejects on Android, Windows and
+ *  Linux, which have no portable badge API. */
+export async function setBadgeCount(count: number): Promise<void> {
+	await invoke('plugin:push-notifications|set_badge_count', { count });
+}
+
+// ---------------------------------------------------------------------------
+// Live activities
+// ---------------------------------------------------------------------------
+
+/** The changing part of a live activity. */
+export interface LiveActivityState {
+	status?: string;
+	/** 0 to 1. */
+	progress?: number;
+	/** Epoch milliseconds the activity counts down to. */
+	endsAtMs?: number;
+	data?: Record<string, string>;
+}
+
+export interface LiveActivity {
+	/** Your own id. Starting an id that is already live rejects. */
+	id: string;
+	/** Fixed for the activity's lifetime. */
+	title: string;
+	state?: LiveActivityState;
+	/** iOS: request a push token for this activity, delivered through
+	 *  {@link onLiveActivityPushToken}. Ignored on Android. */
+	enablePush?: boolean;
+}
+
+/**
+ * Start a live activity: ActivityKit on iOS 16.2+ (the app must include the
+ * widget extension, see the README), an ongoing progress notification on
+ * Android (a Live Update on Android 16+). Rejects on desktop.
+ */
+export async function startLiveActivity(activity: LiveActivity): Promise<void> {
+	await invoke('plugin:push-notifications|start_live_activity', { activity });
+}
+
+/** Replace the activity's whole state; omitted fields are cleared. Rejects if
+ *  the id is not live. */
+export async function updateLiveActivity(
+	id: string,
+	state: LiveActivityState,
+): Promise<void> {
+	await invoke('plugin:push-notifications|update_live_activity', {
+		update: { id, state },
+	});
+}
+
+/** End an activity. Without `dismissAtMs` it disappears immediately. An
+ *  unknown id is a no-op. */
+export async function endLiveActivity(
+	id: string,
+	options: { state?: LiveActivityState; dismissAtMs?: number } = {},
+): Promise<void> {
+	await invoke('plugin:push-notifications|end_live_activity', {
+		end: { id, ...options },
+	});
+}
+
+/** Ids of live activities, including ones started before an app restart. */
+export async function getLiveActivities(): Promise<string[]> {
+	const active = await invoke<{ ids: string[] }>(
+		'plugin:push-notifications|get_live_activities',
+	);
+	return active.ids;
+}
+
+/** iOS: an activity's push token was issued or rotated. Send it to your
+ *  server, which uses it to update that activity remotely. */
+export async function onLiveActivityPushToken(
+	handler: (event: { id: string; token: string }) => void,
+): Promise<PluginListener> {
+	const listener = await addPluginListener(
+		'push-notifications',
+		'liveActivityPushToken',
+		handler,
+	);
+	await armDelivery('liveActivityPushToken');
 	return listener;
 }

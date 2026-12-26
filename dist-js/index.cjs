@@ -58,14 +58,17 @@ async function getPendingLocalNotifications() {
 // Events
 // ---------------------------------------------------------------------------
 /**
- * Arm native event delivery. `trigger()` only reaches registered channels,
+ * Arm native delivery of one event; the others stay queued for their own
+ * listener. `trigger()` only reaches registered channels,
  * so anything that fired before the first listener existed (most importantly
  * the cold-start tap that launched the app) is queued natively and replayed
  * the moment this runs. Idempotent; failures are swallowed (desktop hosts
  * have nothing to arm).
  */
-async function armDelivery() {
-    await core.invoke('plugin:push-notifications|start_notification_events').catch(() => {
+async function armDelivery(event) {
+    await core.invoke('plugin:push-notifications|start_notification_events', {
+        event,
+    }).catch(() => {
         /* desktop / arming is best-effort */
     });
 }
@@ -77,7 +80,7 @@ async function armDelivery() {
  */
 async function onNotificationReceived(handler) {
     const listener = await core.addPluginListener('push-notifications', 'notificationReceived', handler);
-    await armDelivery();
+    await armDelivery('notificationReceived');
     return listener;
 }
 /**
@@ -87,15 +90,81 @@ async function onNotificationReceived(handler) {
  */
 async function onNotificationTapped(handler) {
     const listener = await core.addPluginListener('push-notifications', 'notificationTapped', handler);
-    await armDelivery();
+    await armDelivery('notificationTapped');
+    return listener;
+}
+/**
+ * The OS replaced this device's push token while the app was running. Send
+ * the new one to your server. Still call {@link registerForPush} on launch.
+ */
+async function onPushTokenRefreshed(handler) {
+    const listener = await core.addPluginListener('push-notifications', 'pushTokenRefreshed', handler);
+    await armDelivery('pushTokenRefreshed');
+    return listener;
+}
+/** Detailed notification permission. Windows and Linux: `denied`. */
+async function getPermissionStatus() {
+    const details = await core.invoke('plugin:push-notifications|permission_status');
+    return details.status;
+}
+/** Open this app's notification settings in the OS settings app. */
+async function openNotificationSettings() {
+    await core.invoke('plugin:push-notifications|open_notification_settings');
+}
+/** Set the app icon badge; `0` clears it. Rejects on Android, Windows and
+ *  Linux, which have no portable badge API. */
+async function setBadgeCount(count) {
+    await core.invoke('plugin:push-notifications|set_badge_count', { count });
+}
+/**
+ * Start a live activity: ActivityKit on iOS 16.2+ (the app must include the
+ * widget extension, see the README), an ongoing progress notification on
+ * Android (a Live Update on Android 16+). Rejects on desktop.
+ */
+async function startLiveActivity(activity) {
+    await core.invoke('plugin:push-notifications|start_live_activity', { activity });
+}
+/** Replace the activity's whole state; omitted fields are cleared. Rejects if
+ *  the id is not live. */
+async function updateLiveActivity(id, state) {
+    await core.invoke('plugin:push-notifications|update_live_activity', {
+        update: { id, state },
+    });
+}
+/** End an activity. Without `dismissAtMs` it disappears immediately. An
+ *  unknown id is a no-op. */
+async function endLiveActivity(id, options = {}) {
+    await core.invoke('plugin:push-notifications|end_live_activity', {
+        end: { id, ...options },
+    });
+}
+/** Ids of live activities, including ones started before an app restart. */
+async function getLiveActivities() {
+    const active = await core.invoke('plugin:push-notifications|get_live_activities');
+    return active.ids;
+}
+/** iOS: an activity's push token was issued or rotated. Send it to your
+ *  server, which uses it to update that activity remotely. */
+async function onLiveActivityPushToken(handler) {
+    const listener = await core.addPluginListener('push-notifications', 'liveActivityPushToken', handler);
+    await armDelivery('liveActivityPushToken');
     return listener;
 }
 
 exports.cancelLocalNotifications = cancelLocalNotifications;
+exports.endLiveActivity = endLiveActivity;
+exports.getLiveActivities = getLiveActivities;
 exports.getPendingLocalNotifications = getPendingLocalNotifications;
+exports.getPermissionStatus = getPermissionStatus;
 exports.isPermissionGranted = isPermissionGranted;
+exports.onLiveActivityPushToken = onLiveActivityPushToken;
 exports.onNotificationReceived = onNotificationReceived;
 exports.onNotificationTapped = onNotificationTapped;
+exports.onPushTokenRefreshed = onPushTokenRefreshed;
+exports.openNotificationSettings = openNotificationSettings;
 exports.registerForPush = registerForPush;
 exports.requestPermission = requestPermission;
 exports.scheduleLocalNotification = scheduleLocalNotification;
+exports.setBadgeCount = setBadgeCount;
+exports.startLiveActivity = startLiveActivity;
+exports.updateLiveActivity = updateLiveActivity;
