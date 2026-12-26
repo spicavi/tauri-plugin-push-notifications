@@ -41,4 +41,6 @@ dependencies {
     // + the com.google.gms.google-services Gradle plugin) or registration
     // rejects at runtime — see the README's Android setup section.
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    // The version Tauri's own Android library uses.
+    implementation("androidx.appcompat:appcompat:1.6.0")
 }

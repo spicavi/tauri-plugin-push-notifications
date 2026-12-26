@@ -2,6 +2,8 @@
     <!-- Android 13+: notifications need a runtime permission; merges into
          consumers so requestPermission() can prompt. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Reminders are scheduled again after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application>
         <!-- FCM delivery service; manifest-merges into consumers. -->
@@ -15,6 +17,19 @@
         <!-- Posts scheduled local notifications when their alarms fire. -->
         <receiver
             android:name="app.tauri.pushnotifications.LocalNotificationPublisher"
+            android:exported="false" />
+        <receiver
+            android:name="app.tauri.pushnotifications.LocalNotificationRestorer"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Not a data source: starts watching for taps at process start. -->
+        <provider
+            android:name="app.tauri.pushnotifications.NotificationTapObserver"
+            android:authorities="${applicationId}.tauri-push-notifications"
             android:exported="false" />
     </application>
 </manifest>
