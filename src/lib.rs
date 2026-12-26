@@ -8,8 +8,12 @@
 //!   token. The consumer app must be configured for Firebase
 //!   (`google-services.json` + the `com.google.gms.google-services` Gradle
 //!   plugin) or registration rejects at runtime.
-//! - **Desktop**: permission reads report `false`; registration rejects with
+//! - **macOS**: APNs, natively. Needs a real app bundle: in an unbundled
+//!   `tauri dev` process permission calls report `false` / `denied`, and
+//!   registering, scheduling, settings and the badge reject with
 //!   `Unsupported`.
+//! - **Windows and Linux**: permission reads report `false`; registration
+//!   rejects with `Unsupported`.
 //!
 //! Every command is async end-to-end (`run_mobile_plugin_async`): a Tauri
 //! mobile command that blocks the calling thread while awaiting the native
@@ -30,7 +34,10 @@ use tauri::{
 
 pub use models::*;
 
-#[cfg(desktop)]
+#[cfg(all(desktop, not(target_os = "macos")))]
+mod desktop;
+#[cfg(target_os = "macos")]
+#[path = "macos/mod.rs"]
 mod desktop;
 #[cfg(mobile)]
 mod mobile;
@@ -98,7 +105,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
     // A page that is reloaded or navigated away from never removes its
     // listeners, so queue events until the next page has registered its own.
-    #[cfg(mobile)]
+    #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.on_page_load(|webview, payload| {
         if payload.event() == tauri::webview::PageLoadEvent::Started {
             webview
@@ -106,7 +113,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 .forget_webview(webview.label().to_owned());
         }
     });
-    #[cfg(mobile)]
+    #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.on_event(|app, event| {
         if let tauri::RunEvent::WindowEvent {
             label,
