@@ -125,7 +125,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21 # Robolectric needs it to simulate Android 16
           cache: gradle
 
       - name: Setup Rust toolchain
