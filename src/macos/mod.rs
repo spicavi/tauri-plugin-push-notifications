@@ -183,6 +183,10 @@ impl<R: Runtime> PushNotifications<R> {
     }
 
     pub async fn request_permission(&self) -> crate::Result<PermissionStatus> {
+        if self.bundle_id.is_none() {
+            // Not an error, so startup code keeps working in `tauri dev`.
+            return Ok(PermissionStatus { granted: false });
+        }
         self.call(|_, _, reply| {
             // The error only says why it was refused (denied before, or an
             // app macOS does not let notify). A refusal is an answer.

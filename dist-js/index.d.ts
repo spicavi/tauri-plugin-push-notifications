@@ -15,8 +15,8 @@ export interface PushNotification {
 export declare function isPermissionGranted(): Promise<boolean>;
 /**
  * Ensure notification permission, prompting if the OS still allows a prompt.
- * A denial is an answer (`false`), not an error. Windows and Linux: `false`.
- * Unbundled macOS (`tauri dev`) rejects: there is no app to ask for.
+ * A denial is an answer (`false`), not an error. Windows, Linux and unbundled
+ * macOS (`tauri dev`): `false`.
  */
 export declare function requestPermission(): Promise<boolean>;
 /**

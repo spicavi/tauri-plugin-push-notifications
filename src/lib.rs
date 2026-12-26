@@ -9,8 +9,9 @@
 //!   (`google-services.json` + the `com.google.gms.google-services` Gradle
 //!   plugin) or registration rejects at runtime.
 //! - **macOS**: APNs, natively. Needs a real app bundle: in an unbundled
-//!   `tauri dev` process permission reads report `false` / `denied` and
-//!   everything else rejects with `Unsupported`.
+//!   `tauri dev` process permission calls report `false` / `denied`, and
+//!   registering, scheduling, settings and the badge reject with
+//!   `Unsupported`.
 //! - **Windows and Linux**: permission reads report `false`; registration
 //!   rejects with `Unsupported`.
 //!

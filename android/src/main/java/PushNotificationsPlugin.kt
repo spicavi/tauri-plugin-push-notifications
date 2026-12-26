@@ -161,7 +161,7 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
 
     @Command
     fun setBadgeCount(invoke: Invoke) {
-        invoke.reject("unsupported on this platform: Android has no app icon badge API")
+        invoke.reject("unsupported: Android has no app icon badge API")
     }
 
     @Command

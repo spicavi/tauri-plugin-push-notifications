@@ -77,8 +77,8 @@ function.
 
 - Notifications need an app bundle. They do not work in `tauri dev`, which
   runs the bare binary; use `tauri build --debug` and open the `.app`. In an
-  unbundled process `isPermissionGranted` returns `false`, and
-  `requestPermission`, `registerForPush`, scheduling and the badge reject.
+  unbundled process both permission calls return `false`, and
+  `registerForPush`, scheduling, the badge and opening the settings reject.
 - macOS only allows notifications for a properly signed app. An ad-hoc
   signature is refused.
 - Offline, `registerForPush` rejects after 30 seconds. Try again later.
@@ -126,7 +126,11 @@ await onPushTokenRefreshed(({ token }) => sendToServer(token));
 await onLiveActivityPushToken(({ id, token }) => sendToServer(id, token));
 ```
 
-Each returns a listener; call its `unregister()` to stop.
+Each returns a listener; call its `unregister()` to stop. On iOS and Android,
+events that arrive after that are dropped, not queued.
+
+Treat `data` as untrusted input and validate it before you navigate: on
+Android, any installed app can open yours with a made-up tap.
 
 #### Delivery contract
 
