@@ -46,6 +46,7 @@ enum PushEvent: String, Decodable, CaseIterable {
     case notificationReceived
     case notificationTapped
     case pushTokenRefreshed
+    case liveActivityPushToken
 }
 
 struct StartEventsArgs: Decodable {
@@ -59,6 +60,15 @@ struct PermissionDetailsPayload: Encodable {
 
 struct BadgeCountArgs: Decodable {
     let count: Int
+}
+
+struct LiveActivityPushTokenPayload: Encodable {
+    let id: String
+    let token: String
+}
+
+struct LiveActivityIdsPayload: Encodable {
+    let ids: [String]
 }
 
 struct ScheduleLocalArgs: Decodable {
@@ -110,6 +120,9 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
         // Again, in case another plugin took the role since `init`.
         UNUserNotificationCenter.current().delegate = self
         Self.installAppDelegateHooks()
+        if #available(iOS 16.2, *) {
+            Task { await LiveActivities.shared.observePushTokens() }
+        }
     }
 
     // MARK: Commands
@@ -214,6 +227,55 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
             DispatchQueue.main.async {
                 UIApplication.shared.applicationIconBadgeNumber = count
                 invoke.resolve()
+            }
+        }
+    }
+
+    // MARK: Live activities (ActivityKit, iOS 16.2+)
+
+    @objc public func startLiveActivity(_ invoke: Invoke) throws {
+        guard #available(iOS 16.2, *) else {
+            invoke.reject("live activities require iOS 16.2")
+            return
+        }
+        let args = try invoke.parseArgs(StartLiveActivityArgs.self)
+        settle(invoke) { try await LiveActivities.shared.start(args) }
+    }
+
+    @objc public func updateLiveActivity(_ invoke: Invoke) throws {
+        guard #available(iOS 16.2, *) else {
+            invoke.reject("live activities require iOS 16.2")
+            return
+        }
+        let args = try invoke.parseArgs(UpdateLiveActivityArgs.self)
+        settle(invoke) { try await LiveActivities.shared.update(args) }
+    }
+
+    @objc public func endLiveActivity(_ invoke: Invoke) throws {
+        guard #available(iOS 16.2, *) else {
+            // Nothing can be live, and ending an unknown id is a no-op.
+            invoke.resolve()
+            return
+        }
+        let args = try invoke.parseArgs(EndLiveActivityArgs.self)
+        settle(invoke) { await LiveActivities.shared.end(args) }
+    }
+
+    @objc public func getLiveActivities(_ invoke: Invoke) {
+        guard #available(iOS 16.2, *) else {
+            invoke.resolve(LiveActivityIdsPayload(ids: []))
+            return
+        }
+        Task { invoke.resolve(LiveActivityIdsPayload(ids: await LiveActivities.shared.ids)) }
+    }
+
+    private func settle(_ invoke: Invoke, _ work: @escaping () async throws -> Void) {
+        Task {
+            do {
+                try await work()
+                invoke.resolve()
+            } catch {
+                invoke.reject(error.localizedDescription)
             }
         }
     }
