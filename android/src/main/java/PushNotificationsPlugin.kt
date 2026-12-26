@@ -14,7 +14,10 @@ package app.tauri.pushnotifications
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.webkit.WebView
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
@@ -75,8 +78,9 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
 
     @Command
     fun requestPermission(invoke: Invoke) {
-        if (notificationsAllowed()) {
-            invoke.resolve(JSObject().put("granted", true))
+        // Below 13 there is no prompt, only the switch in the OS settings.
+        if (notificationsAllowed() || Build.VERSION.SDK_INT < 33) {
+            permissionCallback(invoke)
             return
         }
         requestPermissionForAlias(PERMISSION_ALIAS, invoke, "permissionCallback")
@@ -85,6 +89,37 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
     @PermissionCallback
     fun permissionCallback(invoke: Invoke) {
         invoke.resolve(JSObject().put("granted", notificationsAllowed()))
+    }
+
+    @Command
+    fun permissionStatus(invoke: Invoke) {
+        val status =
+            when {
+                notificationsAllowed() -> "granted"
+                neverAsked() -> "prompt"
+                else -> "denied"
+            }
+        invoke.resolve(JSObject().put("status", status))
+    }
+
+    @Command
+    fun openNotificationSettings(invoke: Invoke) {
+        val intent =
+            if (Build.VERSION.SDK_INT >= 26)
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+            else
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", activity.packageName, null),
+                )
+        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        invoke.resolve()
+    }
+
+    @Command
+    fun setBadgeCount(invoke: Invoke) {
+        invoke.reject("unsupported on this platform: Android has no app icon badge API")
     }
 
     @Command
@@ -139,9 +174,15 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
 
     private fun notifications() = activity.getSystemService(NotificationManager::class.java)
 
-    private fun notificationsAllowed(): Boolean {
-        // Below 13 notifications need no runtime permission.
-        if (Build.VERSION.SDK_INT < 33) return true
-        return getPermissionState(PERMISSION_ALIAS) == PermissionState.GRANTED
-    }
+    /** The OS switch, on every version. On 13+ it is the runtime permission. */
+    private fun notificationsAllowed() = notifications().areNotificationsEnabled()
+
+    /** Tauri remembers a refused prompt. The rationale flag also covers a
+     *  user who turned notifications off in the OS settings. */
+    private fun neverAsked() =
+        Build.VERSION.SDK_INT >= 33 &&
+            getPermissionState(PERMISSION_ALIAS) == PermissionState.PROMPT &&
+            !activity.shouldShowRequestPermissionRationale(
+                Manifest.permission.POST_NOTIFICATIONS
+            )
 }
