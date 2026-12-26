@@ -101,9 +101,9 @@ pub(crate) async fn get_live_activities<R: Runtime>(
     app.push_notifications().get_live_activities().await
 }
 
-// Mobile routes listener registration to the native Plugin base class; macOS
-// has no such layer, so its backend keeps the channels itself.
-#[cfg(target_os = "macos")]
+// Mobile routes listener registration to the native Plugin base class;
+// desktop has no such layer, so the macOS backend keeps the channels itself.
+#[cfg(desktop)]
 #[command]
 pub(crate) async fn register_listener<R: Runtime>(
     app: AppHandle<R>,
@@ -115,7 +115,7 @@ pub(crate) async fn register_listener<R: Runtime>(
         .register_listener(webview.label().to_owned(), event, handler)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(desktop)]
 #[command]
 pub(crate) async fn remove_listener<R: Runtime>(
     app: AppHandle<R>,

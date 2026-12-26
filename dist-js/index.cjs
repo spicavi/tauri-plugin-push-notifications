@@ -22,7 +22,7 @@ async function requestPermission() {
 }
 /**
  * Register this device for push and return its token — the APNs hex device
- * token on iOS, the FCM registration token on Android. Hand it to your
+ * token on iOS and macOS, the FCM registration token on Android. Hand it to your
  * server; it is the address notifications are sent to.
  *
  * Rejects when permission is not granted, when the app lacks the platform
@@ -64,14 +64,14 @@ async function getPendingLocalNotifications() {
  * listener. `trigger()` only reaches registered channels,
  * so anything that fired before the first listener existed (most importantly
  * the cold-start tap that launched the app) is queued natively and replayed
- * the moment this runs. Idempotent; failures are swallowed (desktop hosts
- * have nothing to arm).
+ * the moment this runs. Idempotent; failures are swallowed (Windows and
+ * Linux have nothing to arm).
  */
 async function armDelivery(event) {
     await core.invoke('plugin:push-notifications|start_notification_events', {
         event,
     }).catch(() => {
-        /* desktop / arming is best-effort */
+        /* arming is best-effort */
     });
 }
 /**

@@ -78,4 +78,18 @@ impl<R: Runtime> PushNotifications<R> {
     pub async fn get_live_activities(&self) -> crate::Result<ActiveLiveActivities> {
         Ok(ActiveLiveActivities { ids: Vec::new() })
     }
+
+    // Nothing is ever emitted here, so listeners can be accepted and dropped.
+    pub fn register_listener(
+        &self,
+        _webview: String,
+        _event: String,
+        _handler: tauri::ipc::Channel<serde_json::Value>,
+    ) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn remove_listener(&self, _event: String, _channel_id: u32) -> crate::Result<()> {
+        Ok(())
+    }
 }

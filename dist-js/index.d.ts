@@ -21,7 +21,7 @@ export declare function isPermissionGranted(): Promise<boolean>;
 export declare function requestPermission(): Promise<boolean>;
 /**
  * Register this device for push and return its token — the APNs hex device
- * token on iOS, the FCM registration token on Android. Hand it to your
+ * token on iOS and macOS, the FCM registration token on Android. Hand it to your
  * server; it is the address notifications are sent to.
  *
  * Rejects when permission is not granted, when the app lacks the platform

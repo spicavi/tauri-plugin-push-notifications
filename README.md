@@ -53,6 +53,8 @@ function.
   `tauri.conf.json`.
 - For push, add the **Push Notifications** capability (the `aps-environment`
   entitlement) to the app. Registration rejects without it.
+- If the build fails on Xcode 27 with `'OpenGLES/EAGL.h' file not found`, run
+  `cargo update -p swift-rs` in `src-tauri` (1.0.9 fixes it).
 - For live activities, add the widget extension from
   [`templates/ios-live-activity`](templates/ios-live-activity/README.md).
 
@@ -66,7 +68,12 @@ function.
 ### macOS
 
 - Notifications need an app bundle. They do not work in `tauri dev`, which
-  runs the bare binary; use `tauri build --debug` and open the `.app`.
+  runs the bare binary; use `tauri build --debug` and open the `.app`. In an
+  unbundled process `isPermissionGranted` returns `false`, and
+  `requestPermission`, `registerForPush`, scheduling and the badge reject.
+- macOS only allows notifications for a properly signed app. An ad-hoc
+  signature is refused.
+- Offline, `registerForPush` rejects after 30 seconds. Try again later.
 - For push, sign the app with the `com.apple.developer.aps-environment`
   entitlement and a provisioning profile that allows it:
 
@@ -226,8 +233,8 @@ deadlock is impossible by construction.
 
 - Windows and Linux are stubs, so an app can share its code across platforms:
   `isPermissionGranted` and `requestPermission` return `false`, cancelling a
-  reminder or ending an activity is a no-op, lists are empty, and everything
-  else rejects, including registering a listener.
+  reminder or ending an activity is a no-op, lists are empty, listeners never
+  fire, and everything else rejects.
 - Live activities are not available on macOS, and cannot be started by a push.
 - Reminders fire once. There are no repeating reminders.
 - No action buttons, custom channels, sounds or images, topics, or

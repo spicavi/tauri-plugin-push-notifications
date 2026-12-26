@@ -86,9 +86,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::update_live_activity,
             commands::end_live_activity,
             commands::get_live_activities,
-            #[cfg(target_os = "macos")]
+            #[cfg(desktop)]
             commands::register_listener,
-            #[cfg(target_os = "macos")]
+            #[cfg(desktop)]
             commands::remove_listener,
         ])
         .setup(|app, api| {
