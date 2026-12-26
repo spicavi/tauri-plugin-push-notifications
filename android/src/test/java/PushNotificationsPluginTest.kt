@@ -213,6 +213,18 @@ class PushNotificationsPluginTest {
     }
 
     @Test
+    fun reloadedPageGetsWhatArrivedWhileItLoaded() {
+        val activity = launch()
+        arm("notificationTapped")
+        call("stopNotificationEvents")
+        activity.newIntent(Intent().putExtra("google.message_id", "m").putExtra("route", "/x"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, events.size)
+        arm("notificationTapped")
+        assertEquals(1, events.size)
+    }
+
+    @Test
     fun recreatedPageGetsEventsOnceItListensAgain() {
         launch()
         val tap = scheduleAndFire(1)

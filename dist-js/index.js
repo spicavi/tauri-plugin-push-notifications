@@ -70,6 +70,37 @@ async function armDelivery(event) {
         /* arming is best-effort */
     });
 }
+/** This page's listeners, and how to register each of them again. */
+const restores = new Map();
+/**
+ * Going back can restore a page from the browser's cache without running its
+ * scripts again, after native forgot its listeners. Their channels may have
+ * missed messages, which stalls a Tauri channel, so register new ones.
+ */
+function restoreListeners(event) {
+    if (!event.persisted)
+        return;
+    for (const restore of restores.values())
+        void restore();
+}
+async function listen(event, handler) {
+    const register = () => addPluginListener('push-notifications', event, handler);
+    const listener = await register();
+    const unregister = listener.unregister.bind(listener);
+    restores.set(listener, async () => {
+        await unregister().catch(() => { });
+        listener.channelId = (await register()).channelId;
+        await armDelivery(event);
+    });
+    listener.unregister = () => {
+        restores.delete(listener);
+        return unregister();
+    };
+    // Adding the same function again is a no-op.
+    window.addEventListener('pageshow', restoreListeners);
+    await armDelivery(event);
+    return listener;
+}
 /**
  * A push arrived while the app is in the FOREGROUND. The system shows
  * nothing for these (the app owns its in-app surface — show your own
@@ -77,9 +108,7 @@ async function armDelivery(event) {
  * only as {@link onNotificationTapped} if the user taps them.
  */
 async function onNotificationReceived(handler) {
-    const listener = await addPluginListener('push-notifications', 'notificationReceived', handler);
-    await armDelivery('notificationReceived');
-    return listener;
+    return listen('notificationReceived', handler);
 }
 /**
  * The user tapped a notification — from the tray, or the tap that launched
@@ -87,18 +116,14 @@ async function onNotificationReceived(handler) {
  * deep-link fields here.
  */
 async function onNotificationTapped(handler) {
-    const listener = await addPluginListener('push-notifications', 'notificationTapped', handler);
-    await armDelivery('notificationTapped');
-    return listener;
+    return listen('notificationTapped', handler);
 }
 /**
  * The OS replaced this device's push token while the app was running. Send
  * the new one to your server. Still call {@link registerForPush} on launch.
  */
 async function onPushTokenRefreshed(handler) {
-    const listener = await addPluginListener('push-notifications', 'pushTokenRefreshed', handler);
-    await armDelivery('pushTokenRefreshed');
-    return listener;
+    return listen('pushTokenRefreshed', handler);
 }
 /** Detailed notification permission. Windows, Linux and unbundled macOS:
  *  `denied`. */
@@ -146,9 +171,7 @@ async function getLiveActivities() {
 /** iOS: an activity's push token was issued or rotated. Send it to your
  *  server, which uses it to update that activity remotely. */
 async function onLiveActivityPushToken(handler) {
-    const listener = await addPluginListener('push-notifications', 'liveActivityPushToken', handler);
-    await armDelivery('liveActivityPushToken');
-    return listener;
+    return listen('liveActivityPushToken', handler);
 }
 
 export { cancelLocalNotifications, endLiveActivity, getLiveActivities, getPendingLocalNotifications, getPermissionStatus, isPermissionGranted, onLiveActivityPushToken, onNotificationReceived, onNotificationTapped, onPushTokenRefreshed, openNotificationSettings, registerForPush, requestPermission, scheduleLocalNotification, setBadgeCount, startLiveActivity, updateLiveActivity };

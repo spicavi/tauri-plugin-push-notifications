@@ -138,6 +138,42 @@ async function armDelivery(event: string): Promise<void> {
 	});
 }
 
+/** This page's listeners, and how to register each of them again. */
+const restores = new Map<PluginListener, () => Promise<void>>();
+
+/**
+ * Going back can restore a page from the browser's cache without running its
+ * scripts again, after native forgot its listeners. Their channels may have
+ * missed messages, which stalls a Tauri channel, so register new ones.
+ */
+function restoreListeners(event: PageTransitionEvent): void {
+	if (!event.persisted) return;
+	for (const restore of restores.values()) void restore();
+}
+
+async function listen<T>(
+	event: string,
+	handler: (payload: T) => void,
+): Promise<PluginListener> {
+	const register = () =>
+		addPluginListener('push-notifications', event, handler);
+	const listener = await register();
+	const unregister = listener.unregister.bind(listener);
+	restores.set(listener, async () => {
+		await unregister().catch(() => {});
+		listener.channelId = (await register()).channelId;
+		await armDelivery(event);
+	});
+	listener.unregister = () => {
+		restores.delete(listener);
+		return unregister();
+	};
+	// Adding the same function again is a no-op.
+	window.addEventListener('pageshow', restoreListeners);
+	await armDelivery(event);
+	return listener;
+}
+
 /**
  * A push arrived while the app is in the FOREGROUND. The system shows
  * nothing for these (the app owns its in-app surface — show your own
@@ -147,13 +183,7 @@ async function armDelivery(event: string): Promise<void> {
 export async function onNotificationReceived(
 	handler: (notification: PushNotification) => void,
 ): Promise<PluginListener> {
-	const listener = await addPluginListener(
-		'push-notifications',
-		'notificationReceived',
-		handler,
-	);
-	await armDelivery('notificationReceived');
-	return listener;
+	return listen('notificationReceived', handler);
 }
 
 /**
@@ -164,13 +194,7 @@ export async function onNotificationReceived(
 export async function onNotificationTapped(
 	handler: (notification: PushNotification) => void,
 ): Promise<PluginListener> {
-	const listener = await addPluginListener(
-		'push-notifications',
-		'notificationTapped',
-		handler,
-	);
-	await armDelivery('notificationTapped');
-	return listener;
+	return listen('notificationTapped', handler);
 }
 
 /**
@@ -180,13 +204,7 @@ export async function onNotificationTapped(
 export async function onPushTokenRefreshed(
 	handler: (event: { token: string }) => void,
 ): Promise<PluginListener> {
-	const listener = await addPluginListener(
-		'push-notifications',
-		'pushTokenRefreshed',
-		handler,
-	);
-	await armDelivery('pushTokenRefreshed');
-	return listener;
+	return listen('pushTokenRefreshed', handler);
 }
 
 // ---------------------------------------------------------------------------
@@ -291,11 +309,5 @@ export async function getLiveActivities(): Promise<string[]> {
 export async function onLiveActivityPushToken(
 	handler: (event: { id: string; token: string }) => void,
 ): Promise<PluginListener> {
-	const listener = await addPluginListener(
-		'push-notifications',
-		'liveActivityPushToken',
-		handler,
-	);
-	await armDelivery('liveActivityPushToken');
-	return listener;
+	return listen('liveActivityPushToken', handler);
 }

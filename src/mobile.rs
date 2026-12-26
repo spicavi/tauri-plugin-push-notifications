@@ -136,4 +136,16 @@ impl<R: Runtime> PushNotifications<R> {
             .await
             .map_err(Into::into)
     }
+
+    /// The page is gone. Mobile apps have one webview, so this disarms every
+    /// event; Tauri keeps the old page's channels, which no longer deliver.
+    pub(crate) fn forget_webview(&self, _webview: String) {
+        let handle = self.0.clone();
+        // Called on the main thread, which must not wait for the native side.
+        tauri::async_runtime::spawn(async move {
+            let _ = handle
+                .run_mobile_plugin_async::<()>("stopNotificationEvents", ())
+                .await;
+        });
+    }
 }

@@ -101,27 +101,27 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         });
 
-    // Mobile has one webview for the life of the app; on macOS pages come
-    // and go without removing their listeners.
+    // A page that is reloaded or navigated away from never removes its
+    // listeners, so queue events until the next page has registered its own.
+    #[cfg(any(mobile, target_os = "macos"))]
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Started {
+            webview
+                .push_notifications()
+                .forget_webview(webview.label().to_owned());
+        }
+    });
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .on_page_load(|webview, payload| {
-            if payload.event() == tauri::webview::PageLoadEvent::Started {
-                webview
-                    .push_notifications()
-                    .forget_webview(webview.label().to_owned());
-            }
-        })
-        .on_event(|app, event| {
-            if let tauri::RunEvent::WindowEvent {
-                label,
-                event: tauri::WindowEvent::Destroyed,
-                ..
-            } = event
-            {
-                app.push_notifications().forget_webview(label.clone());
-            }
-        });
+    let builder = builder.on_event(|app, event| {
+        if let tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } = event
+        {
+            app.push_notifications().forget_webview(label.clone());
+        }
+    });
 
     builder.build()
 }

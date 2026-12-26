@@ -94,7 +94,10 @@ actor LiveActivities {
         } catch {
             // ActivityKit's localized messages can say nothing at all; its
             // case names do.
-            throw LiveActivityError(errorDescription: "could not start the live activity: \(error)")
+            let hint =
+                args.enablePush ? " (enablePush needs the aps-environment entitlement)" : ""
+            throw LiveActivityError(
+                errorDescription: "could not start the live activity\(hint): \(error)")
         }
         if args.enablePush { observePushToken(of: activity) }
     }

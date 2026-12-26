@@ -395,7 +395,7 @@ impl<R: Runtime> PushNotifications<R> {
 
     /// The page in `webview` is gone (reloaded or closed), and JS never got
     /// to remove its listeners. Events queue until the next page listens.
-    pub fn forget_webview(&self, webview: String) {
+    pub(crate) fn forget_webview(&self, webview: String) {
         let _ = self
             .backend
             .with_events(move |events| events.forget_webview(&webview));

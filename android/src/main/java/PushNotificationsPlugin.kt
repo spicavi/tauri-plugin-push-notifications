@@ -181,6 +181,12 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
         Events.arm(args.event) { invoke.resolve() }
     }
 
+    /** Called from Rust when the page goes away. */
+    @Command
+    fun stopNotificationEvents(invoke: Invoke) {
+        Events.disarm { invoke.resolve() }
+    }
+
     // MARK: Local scheduled notifications (reminders)
 
     /** Scheduling a pending id replaces it — the resync primitive. */

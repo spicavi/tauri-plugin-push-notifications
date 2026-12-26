@@ -66,6 +66,14 @@ internal object Events {
         }
     }
 
+    /** The page is gone: queue until the next one has registered. */
+    fun disarm(done: () -> Unit) {
+        handler.post {
+            armed.clear()
+            done()
+        }
+    }
+
     fun discardQueued(event: String) {
         handler.post { queued.remove(event) }
     }

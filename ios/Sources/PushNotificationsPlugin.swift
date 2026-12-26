@@ -159,6 +159,17 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
                 DispatchQueue.main.async {
                     self.pendingRegistrations.append(invoke)
                     UIApplication.shared.registerForRemoteNotifications()
+                    // APNs never answers while it is unreachable (offline,
+                    // blocked port). A later token is a refresh.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                        guard
+                            let index = self.pendingRegistrations.firstIndex(where: {
+                                $0 === invoke
+                            })
+                        else { return }
+                        self.pendingRegistrations.remove(at: index)
+                        invoke.reject("push registration timed out waiting for APNs")
+                    }
                 }
             }
         }
@@ -176,6 +187,15 @@ class PushNotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
                     self?.emit(event, payload)
                 }
             }
+            invoke.resolve()
+        }
+    }
+
+    /// Called from Rust when the page goes away: queue until the next page
+    /// has registered its own listeners.
+    @objc public func stopNotificationEvents(_ invoke: Invoke) {
+        DispatchQueue.main.async { [weak self] in
+            self?.armed.removeAll()
             invoke.resolve()
         }
     }
