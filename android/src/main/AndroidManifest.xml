@@ -2,6 +2,9 @@
     <!-- Android 13+: notifications need a runtime permission; merges into
          consumers so requestPermission() can prompt. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16+: lets a live activity become a Live Update. Granted at
+         install; the user can turn it off per app. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Reminders are scheduled again after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

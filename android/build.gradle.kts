@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "app.tauri.pushnotifications"
-    compileSdk = 34
+    // For Notification.ProgressStyle. Not 36.1 or later: 36 is what Tauri's own
+    // Android library already asks of every consumer's Android Gradle Plugin.
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24

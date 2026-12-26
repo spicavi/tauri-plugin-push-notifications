@@ -1,4 +1,4 @@
-// FCM push registration and local reminders.
+// FCM push registration, local reminders and live activities.
 //
 // Payloads match src/models.rs / guest-js, and the iOS implementation.
 //
@@ -17,6 +17,9 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.webkit.WebView
 import app.tauri.PermissionState
@@ -33,6 +36,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val PERMISSION_ALIAS = "postNotification"
+
+/** How long the OS gets to show or remove a live activity. */
+private const val SETTLE_TIMEOUT_MS = 2000L
 
 // Command payloads (mirror src/models.rs / guest-js).
 
@@ -55,12 +61,51 @@ class CancelLocalArgs {
     var ids: List<Int> = emptyList()
 }
 
+@InvokeArg
+class LiveActivityStateArgs {
+    var status: String? = null
+    var progress: Double? = null
+    var endsAtMs: Double? = null
+    var data: Map<String, String>? = null
+
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("status", status)
+            .put("progress", progress)
+            .put("endsAtMs", endsAtMs)
+            .put("data", data?.let { JSONObject(it) })
+}
+
+/** `enablePush` is iOS-only and ignored. */
+@InvokeArg
+class LiveActivityArgs {
+    lateinit var id: String
+    lateinit var title: String
+    var state = LiveActivityStateArgs()
+}
+
+@InvokeArg
+class LiveActivityUpdateArgs {
+    lateinit var id: String
+    var state = LiveActivityStateArgs()
+}
+
+@InvokeArg
+class LiveActivityEndArgs {
+    lateinit var id: String
+    var state: LiveActivityStateArgs? = null
+    var dismissAtMs: Double? = null
+}
+
 @TauriPlugin(
     permissions = [
         Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = PERMISSION_ALIAS)
     ]
 )
 class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity) {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val liveActivities = LiveActivities(activity.applicationContext)
 
     override fun load(webView: WebView) {
         super.load(webView)
@@ -170,7 +215,60 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
         invoke.resolve(JSObject().put("ids", JSONArray(Reminders.pendingIds(activity))))
     }
 
+    // MARK: Live activities
+
+    @Command
+    fun startLiveActivity(invoke: Invoke) {
+        val args = invoke.parseArgs(LiveActivityArgs::class.java)
+        if (args.id in liveActivities.ids()) {
+            invoke.reject("live activity already started: ${args.id}")
+            return
+        }
+        liveActivities.start(args.id, args.title, args.state.toJson())
+        resolveOnceLive(invoke, args.id, true)
+    }
+
+    @Command
+    fun updateLiveActivity(invoke: Invoke) {
+        val args = invoke.parseArgs(LiveActivityUpdateArgs::class.java)
+        if (liveActivities.update(args.id, args.state.toJson())) invoke.resolve()
+        else invoke.reject("no live activity with id: ${args.id}")
+    }
+
+    @Command
+    fun endLiveActivity(invoke: Invoke) {
+        val args = invoke.parseArgs(LiveActivityEndArgs::class.java)
+        liveActivities.end(args.id, args.state?.toJson(), args.dismissAtMs?.toLong() ?: 0)
+        resolveOnceLive(invoke, args.id, false)
+    }
+
+    @Command
+    fun getLiveActivities(invoke: Invoke) {
+        invoke.resolve(JSObject().put("ids", JSONArray(liveActivities.ids())))
+    }
+
     // MARK: Internals
+
+    /** Wait for the OS to agree that [id] is (not) [live]. It applies changes
+     *  asynchronously, so the next command could otherwise see the old state,
+     *  and it silently ignores notifications the user has turned off. */
+    private fun resolveOnceLive(
+        invoke: Invoke,
+        id: String,
+        live: Boolean,
+        deadline: Long = SystemClock.uptimeMillis() + SETTLE_TIMEOUT_MS,
+    ) {
+        when {
+            (id in liveActivities.ids()) == live -> invoke.resolve()
+            SystemClock.uptimeMillis() < deadline ->
+                handler.postDelayed({ resolveOnceLive(invoke, id, live, deadline) }, 20)
+            else ->
+                invoke.reject(
+                    "Android ignored the change to live activity $id: " +
+                        "notifications are turned off, or it was updated too often"
+                )
+        }
+    }
 
     private fun notifications() = activity.getSystemService(NotificationManager::class.java)
 
