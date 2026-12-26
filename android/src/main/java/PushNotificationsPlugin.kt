@@ -17,9 +17,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
 import android.webkit.WebView
 import app.tauri.PermissionState
@@ -36,9 +33,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val PERMISSION_ALIAS = "postNotification"
-
-/** How long the OS gets to show or remove a live activity. */
-private const val SETTLE_TIMEOUT_MS = 2000L
 
 // Command payloads (mirror src/models.rs / guest-js).
 
@@ -104,7 +98,6 @@ class LiveActivityEndArgs {
 )
 class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity) {
 
-    private val handler = Handler(Looper.getMainLooper())
     private val liveActivities = LiveActivities(activity.applicationContext)
 
     init {
@@ -224,26 +217,20 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
     @Command
     fun startLiveActivity(invoke: Invoke) {
         val args = invoke.parseArgs(LiveActivityArgs::class.java)
-        if (args.id in liveActivities.ids()) {
-            invoke.reject("live activity already started: ${args.id}")
-            return
-        }
-        liveActivities.start(args.id, args.title, args.state.toJson())
-        resolveOnceLive(invoke, args.id, true)
+        liveActivities.start(args.id, args.title, args.state.toJson(), invoke::finish)
     }
 
     @Command
     fun updateLiveActivity(invoke: Invoke) {
         val args = invoke.parseArgs(LiveActivityUpdateArgs::class.java)
-        if (liveActivities.update(args.id, args.state.toJson())) invoke.resolve()
-        else invoke.reject("no live activity with id: ${args.id}")
+        liveActivities.update(args.id, args.state.toJson(), invoke::finish)
     }
 
     @Command
     fun endLiveActivity(invoke: Invoke) {
         val args = invoke.parseArgs(LiveActivityEndArgs::class.java)
-        liveActivities.end(args.id, args.state?.toJson(), args.dismissAtMs?.toLong() ?: 0)
-        resolveOnceLive(invoke, args.id, false)
+        val dismissAtMs = args.dismissAtMs?.toLong() ?: 0
+        liveActivities.end(args.id, args.state?.toJson(), dismissAtMs, invoke::finish)
     }
 
     @Command
@@ -252,27 +239,6 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
     }
 
     // MARK: Internals
-
-    /** Wait for the OS to agree that [id] is (not) [live]. It applies changes
-     *  asynchronously, so the next command could otherwise see the old state,
-     *  and it silently ignores notifications the user has turned off. */
-    private fun resolveOnceLive(
-        invoke: Invoke,
-        id: String,
-        live: Boolean,
-        deadline: Long = SystemClock.uptimeMillis() + SETTLE_TIMEOUT_MS,
-    ) {
-        when {
-            (id in liveActivities.ids()) == live -> invoke.resolve()
-            SystemClock.uptimeMillis() < deadline ->
-                handler.postDelayed({ resolveOnceLive(invoke, id, live, deadline) }, 20)
-            else ->
-                invoke.reject(
-                    "Android ignored the change to live activity $id: " +
-                        "notifications are turned off, or it was updated too often"
-                )
-        }
-    }
 
     private fun notifications() = activity.getSystemService(NotificationManager::class.java)
 
@@ -288,3 +254,5 @@ class PushNotificationsPlugin(private val activity: Activity) : Plugin(activity)
                 Manifest.permission.POST_NOTIFICATIONS
             )
 }
+
+private fun Invoke.finish(error: String?) = if (error == null) resolve() else reject(error)
