@@ -180,3 +180,10 @@ jobs:
       - name: Compile the Swift package and lint the mobile bindings
         # The build script compiles ios/ for the simulator, unsigned.
         run: cargo clippy --locked --target aarch64-apple-ios-sim -- -D warnings
+
+      - name: Type-check the live activity template
+        # Apps copy these files, so nothing else compiles them.
+        run: |
+          xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library \
+            -target arm64-apple-ios16.2-simulator \
+            templates/ios-live-activity/*.swift
