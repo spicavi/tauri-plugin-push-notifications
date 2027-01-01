@@ -192,7 +192,7 @@ class LocalNotificationPublisher : BroadcastReceiver() {
         )
         val notification =
             NotificationCompat.Builder(context, LOCAL_CHANNEL_ID)
-                .setSmallIcon(context.applicationInfo.icon)
+                .setSmallIcon(notificationIcon(context))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setContentIntent(

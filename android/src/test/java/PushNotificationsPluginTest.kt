@@ -487,6 +487,28 @@ class PushNotificationsPluginTest {
     }
 
     @Test
+    fun iconIsTheOneFirebaseUsesOrAPlainBell() {
+        fun icons(id: Int): List<Int> {
+            launch()
+            scheduleAndFire(id)
+            call("startLiveActivity", """{"id":"$id","title":"t","state":{}}""")
+            return listOf(shadowOf(manager).getNotification(id), live("$id").notification)
+                .map { it.smallIcon.resId }
+        }
+        assertEquals(List(2) { R.drawable.push_notifications_bell }, icons(1))
+
+        val info = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
+        info.applicationInfo!!.metaData =
+            Bundle().apply {
+                putInt(
+                    "com.google.firebase.messaging.default_notification_icon",
+                    android.R.drawable.ic_dialog_email,
+                )
+            }
+        assertEquals(List(2) { android.R.drawable.ic_dialog_email }, icons(2))
+    }
+
+    @Test
     fun endedActivityStaysUntilDismissalButIsNotLive() {
         launch()
         call("startLiveActivity", """{"id":"x","title":"t","state":{"status":"first"}}""")

@@ -207,7 +207,7 @@ internal class LiveActivities(private val context: Context) {
 
         val builder =
             NotificationCompat.Builder(context, LIVE_CHANNEL_ID)
-                .setSmallIcon(context.applicationInfo.icon)
+                .setSmallIcon(notificationIcon(context))
                 .setContentTitle(change.title)
                 .setContentText(status)
                 .setContentIntent(
