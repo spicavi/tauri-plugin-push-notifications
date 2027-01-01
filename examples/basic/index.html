@@ -11,76 +11,80 @@
 	</head>
 	<body>
 		<main>
-			<section>
-				<h2>Permission</h2>
-				<button id="permission-status">Status</button>
-				<button id="permission-granted">Is granted?</button>
-				<button id="permission-request">Request</button>
-				<button id="open-settings">Open settings</button>
+			<section class="order">
+				<p>Order 42</p>
+				<h1 id="headline">Flat white, coming up</h1>
+				<svg viewBox="0 0 320 230" role="img" aria-label="A cup that fills as the order progresses">
+					<defs>
+						<clipPath id="bowl">
+							<path d="M62 62H226V112C226 166 194 196 144 196S62 166 62 112Z" />
+						</clipPath>
+					</defs>
+					<ellipse cx="150" cy="208" rx="128" ry="14" class="shadow" />
+					<path d="M222 84h22a32 32 0 0 1 0 64h-26" class="handle" />
+					<g clip-path="url(#bowl)">
+						<rect x="62" y="62" width="164" height="134" class="cup" />
+						<g id="coffee">
+							<rect x="62" y="70" width="164" height="150" class="coffee" />
+							<path d="M62 62q20 -9 41 0t41 0t41 0t41 0v16H62Z" class="milk" />
+						</g>
+						<path d="M190 62h36v134H150c30-20 40-60 40-134Z" class="shade" />
+					</g>
+					<path d="M112 42c-10-10 10-16 0-28M144 42c-10-10 10-16 0-28M176 42c-10-10 10-16 0-28" class="steam" />
+				</svg>
+				<ol id="steps">
+					<li>Preparing</li>
+					<li>Almost ready</li>
+					<li>Ready</li>
+				</ol>
+				<button id="activity-next" class="primary">Follow this order</button>
 			</section>
 
 			<section>
-				<h2>Push</h2>
-				<button id="register">Register for push</button>
+				<h2>Notifications</h2>
+				<div class="row">
+					<p>Permission<small id="permission">Checking…</small></p>
+					<button id="permission-request">Turn on</button>
+					<button id="open-settings">Settings</button>
+				</div>
+				<div class="row">
+					<p>Push token<small id="token">Not registered</small></p>
+					<button id="register">Register</button>
+				</div>
+				<form class="row" id="reminder">
+					<p>
+						Remind me
+						<small>in <input name="seconds" type="number" min="0" value="10" aria-label="Seconds" required /> seconds</small>
+					</p>
+					<button>Set</button>
+					<button type="button" id="reminder-cancel">Cancel</button>
+				</form>
+				<div class="row">
+					<p>App icon badge<small id="badge">0</small></p>
+					<button id="badge-add">Add one</button>
+					<button id="badge-clear">Clear</button>
+				</div>
 			</section>
 
-			<form id="reminder">
-				<h2>Reminder</h2>
-				<label>Id <input name="id" type="number" value="1" required /></label>
-				<label>Title <input name="title" value="Reminder" required /></label>
-				<label>Body <input name="body" value="Tap me" /></label>
-				<label>
-					In seconds
-					<input name="seconds" type="number" min="0" value="10" required />
-				</label>
-				<button>Schedule</button>
-				<button type="button" id="reminder-cancel">Cancel id</button>
-				<button type="button" id="reminder-pending">List pending</button>
-			</form>
-
-			<form id="badge">
-				<h2>Badge</h2>
-				<label>
-					Count
-					<input name="count" type="number" min="0" value="3" required />
-				</label>
-				<button>Set</button>
-				<button type="button" id="badge-clear">Clear</button>
-			</form>
-
-			<form id="activity">
+			<section>
 				<h2>Live activity</h2>
-				<label>Id <input name="id" value="order-1" required /></label>
-				<label>Title <input name="title" value="Order 1" required /></label>
-				<label>Status <input name="status" value="Preparing" /></label>
-				<label>
-					Progress
-					<input
-						name="progress"
-						type="range"
-						min="0"
-						max="1"
-						step="0.05"
-						value="0.25"
-					/>
+				<div class="row">
+					<p>End it<small>Now, or keep the result for 30 seconds</small></p>
+					<button id="activity-end">Now</button>
+					<button id="activity-end-later">Later</button>
+				</div>
+				<label class="row">
+					<span>Ask for its push token (iOS)</span>
+					<input id="enable-push" type="checkbox" />
 				</label>
-				<label>
-					Ends in minutes
-					<input name="minutes" type="number" min="0" value="5" />
-				</label>
-				<label>
-					<input name="enablePush" type="checkbox" /> Request a push token (iOS)
-				</label>
-				<button>Start</button>
-				<button type="button" id="activity-update">Update</button>
-				<button type="button" id="activity-end">End now</button>
-				<button type="button" id="activity-end-later">End, keep 30 s</button>
-				<button type="button" id="activity-list">List</button>
-			</form>
+			</section>
 
 			<section>
-				<h2>Log</h2>
-				<button id="log-clear">Clear log</button>
+				<h2>What happened</h2>
+				<div class="row">
+					<p>Look up<small>Scheduled reminders and live activities</small></p>
+					<button id="list">List</button>
+				</div>
 				<ol id="log" aria-live="polite"></ol>
 			</section>
 		</main>

@@ -34,35 +34,22 @@ function log(name: string, value?: unknown, error = false): void {
 }
 
 /** Run one plugin call and log its result or rejection. */
-async function run(name: string, call: () => Promise<unknown>): Promise<void> {
+async function run<T>(
+	name: string,
+	call: () => Promise<T>,
+): Promise<T | undefined> {
 	try {
-		log(name, await call());
+		const result = await call();
+		log(name, result);
+		return result;
 	} catch (error) {
 		log(name, error, true);
+		return undefined;
 	}
 }
 
 function onClick(id: string, name: string, call: () => Promise<unknown>): void {
 	element(id).addEventListener('click', () => void run(name, call));
-}
-
-function onSubmit(
-	form: HTMLFormElement,
-	name: string,
-	call: () => Promise<unknown>,
-): void {
-	form.addEventListener('submit', (event) => {
-		event.preventDefault();
-		void run(name, call);
-	});
-}
-
-function text(form: HTMLFormElement, name: string): string {
-	return String(new FormData(form).get(name) ?? '');
-}
-
-function number(form: HTMLFormElement, name: string): number {
-	return Number(text(form, name));
 }
 
 // Listeners first: events that fired before this point, such as the tap that
@@ -80,67 +67,134 @@ void run('listen liveActivityPushToken', async () => {
 	await onLiveActivityPushToken((e) => log('liveActivityPushToken', e));
 });
 
-onClick('permission-status', 'getPermissionStatus', getPermissionStatus);
-onClick('permission-granted', 'isPermissionGranted', isPermissionGranted);
-onClick('permission-request', 'requestPermission', requestPermission);
-onClick('open-settings', 'openNotificationSettings', openNotificationSettings);
-
-onClick('register', 'registerForPush', registerForPush);
-
-const reminder = element<HTMLFormElement>('reminder');
-onSubmit(reminder, 'scheduleLocalNotification', () =>
-	scheduleLocalNotification({
-		id: number(reminder, 'id'),
-		title: text(reminder, 'title'),
-		body: text(reminder, 'body') || undefined,
-		atMs: Date.now() + number(reminder, 'seconds') * 1000,
-		data: { path: `/reminders/${number(reminder, 'id')}` },
-	}),
-);
-onClick('reminder-cancel', 'cancelLocalNotifications', () =>
-	cancelLocalNotifications([number(reminder, 'id')]),
-);
-onClick(
-	'reminder-pending',
-	'getPendingLocalNotifications',
-	getPendingLocalNotifications,
-);
-
-const badge = element<HTMLFormElement>('badge');
-onSubmit(badge, 'setBadgeCount', () => setBadgeCount(number(badge, 'count')));
-onClick('badge-clear', 'setBadgeCount', () => setBadgeCount(0));
-
-const activity = element<HTMLFormElement>('activity');
-function activityState(): LiveActivityState {
-	const minutes = number(activity, 'minutes');
-	return {
-		status: text(activity, 'status') || undefined,
-		progress: number(activity, 'progress'),
-		endsAtMs: minutes > 0 ? Date.now() + minutes * 60_000 : undefined,
-	};
+async function showPermission(): Promise<void> {
+	const status = await run('getPermissionStatus', getPermissionStatus);
+	const granted = await run('isPermissionGranted', isPermissionGranted);
+	element('permission').textContent = granted ? 'On' : `Off (${status})`;
+	element('permission-request').hidden = granted ?? false;
 }
-onSubmit(activity, 'startLiveActivity', () =>
-	startLiveActivity({
-		id: text(activity, 'id'),
-		title: text(activity, 'title'),
-		state: activityState(),
-		enablePush: new FormData(activity).has('enablePush'),
-	}),
-);
-onClick('activity-update', 'updateLiveActivity', () =>
-	updateLiveActivity(text(activity, 'id'), activityState()),
-);
-onClick('activity-end', 'endLiveActivity', () =>
-	endLiveActivity(text(activity, 'id')),
-);
-onClick('activity-end-later', 'endLiveActivity', () =>
-	endLiveActivity(text(activity, 'id'), {
-		state: { status: 'Done', progress: 1 },
-		dismissAtMs: Date.now() + 30_000,
-	}),
-);
-onClick('activity-list', 'getLiveActivities', getLiveActivities);
+element('permission-request').addEventListener('click', async () => {
+	await run('requestPermission', requestPermission);
+	await showPermission();
+});
+onClick('open-settings', 'openNotificationSettings', openNotificationSettings);
+element('register').addEventListener('click', async () => {
+	const token = await run('registerForPush', registerForPush);
+	element('token').textContent = token ?? 'Could not register';
+});
 
-element('log-clear').addEventListener('click', () =>
-	element('log').replaceChildren(),
+const REMINDER_ID = 1;
+const reminder = element<HTMLFormElement>('reminder');
+reminder.addEventListener('submit', (event) => {
+	event.preventDefault();
+	const seconds = Number(new FormData(reminder).get('seconds'));
+	void run('scheduleLocalNotification', () =>
+		scheduleLocalNotification({
+			id: REMINDER_ID,
+			title: 'Time for a coffee',
+			body: 'Your usual is one tap away.',
+			atMs: Date.now() + seconds * 1000,
+			data: { path: '/orders/new' },
+		}),
+	);
+});
+onClick('reminder-cancel', 'cancelLocalNotifications', () =>
+	cancelLocalNotifications([REMINDER_ID]),
+);
+
+let badge = 0;
+async function showBadge(count: number): Promise<void> {
+	badge = count;
+	element('badge').textContent = String(count);
+	await run('setBadgeCount', () => setBadgeCount(count));
+}
+element('badge-add').addEventListener('click', () => void showBadge(badge + 1));
+element('badge-clear').addEventListener('click', () => void showBadge(0));
+
+const ORDER_ID = 'order-42';
+const STEPS = [
+	{ status: 'Preparing', progress: 0.25, headline: 'Flat white, coming up' },
+	{ status: 'Almost ready', progress: 0.7, headline: 'Just adding the milk' },
+	{ status: 'Ready to collect', progress: 1, headline: 'Your flat white is ready' },
+];
+const readyAtMs = Date.now() + 5 * 60_000;
+/** Index into STEPS, or -1 while the order is not being followed. */
+let step = -1;
+
+function activityState(index: number): LiveActivityState {
+	const { status, progress } = STEPS[index];
+	const ready = index === STEPS.length - 1;
+	return { status, progress, endsAtMs: ready ? undefined : readyAtMs };
+}
+
+function showStep(index: number): void {
+	step = index;
+	element('headline').textContent = STEPS[Math.max(index, 0)].headline;
+	document.documentElement.style.setProperty(
+		'--progress',
+		String(STEPS[index]?.progress ?? 0.1),
+	);
+	[...element('steps').children].forEach((item, i) =>
+		item.classList.toggle('done', i <= index),
+	);
+	element('activity-next').textContent =
+		index < 0
+			? 'Follow this order'
+			: index < STEPS.length - 1
+				? 'Move it along'
+				: 'Collected';
+}
+
+async function endActivity(keep = false): Promise<void> {
+	await run('endLiveActivity', () =>
+		endLiveActivity(
+			ORDER_ID,
+			keep
+				? {
+						state: { status: 'Collected', progress: 1 },
+						dismissAtMs: Date.now() + 30_000,
+					}
+				: undefined,
+		),
+	);
+	showStep(-1);
+}
+
+element('activity-next').addEventListener('click', async () => {
+	const next = step + 1;
+	if (next === STEPS.length) return endActivity();
+	showStep(next);
+	if (next > 0) {
+		await run('updateLiveActivity', () =>
+			updateLiveActivity(ORDER_ID, activityState(next)),
+		);
+		return;
+	}
+	// Android draws the activity as a notification, so it needs permission.
+	await run('requestPermission', requestPermission);
+	await showPermission();
+	await run('startLiveActivity', () =>
+		startLiveActivity({
+			id: ORDER_ID,
+			title: 'Flat white',
+			state: activityState(next),
+			enablePush: element<HTMLInputElement>('enable-push').checked,
+		}),
+	);
+});
+element('activity-end').addEventListener('click', () => void endActivity());
+element('activity-end-later').addEventListener(
+	'click',
+	() => void endActivity(true),
+);
+
+element('list').addEventListener('click', async () => {
+	await run('getPendingLocalNotifications', getPendingLocalNotifications);
+	await run('getLiveActivities', getLiveActivities);
+});
+
+void showPermission();
+// A live activity outlives the app, so pick it up again after a restart.
+void run('getLiveActivities', getLiveActivities).then((ids) =>
+	showStep(ids?.includes(ORDER_ID) ? 0 : -1),
 );

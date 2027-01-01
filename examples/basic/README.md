@@ -1,6 +1,7 @@
 # Example app
 
-One button or form per plugin function, and a log of every result and event.
+A coffee order you can follow. It calls every plugin function and logs each
+result and event at the bottom of the page.
 
 ```bash
 pnpm install                 # in the repository root: the plugin's JS package

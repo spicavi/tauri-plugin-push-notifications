@@ -1,15 +1,35 @@
 # tauri-plugin-push-notifications
 
 Push notifications, scheduled reminders and live activities for
-[Tauri 2](https://tauri.app) apps, behind one JS API: APNs on iOS and macOS,
-FCM on Android.
+[Tauri 2](https://tauri.app) apps, behind one JavaScript API: **APNs** on iOS
+and macOS, **FCM** on Android.
 
-Deliberately small: this plugin registers the device, schedules local
-reminders and delivers events. Sending is your server's job (via APNs/FCM),
-and showing foreground pushes is your app's job.
+[![npm](https://img.shields.io/npm/v/@spicavi/tauri-plugin-push-notifications)](https://www.npmjs.com/package/@spicavi/tauri-plugin-push-notifications)
+[![crates.io](https://img.shields.io/crates/v/tauri-plugin-push-notifications)](https://crates.io/crates/tauri-plugin-push-notifications)
+[![CI](https://github.com/spicavi/tauri-plugin-push-notifications/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/spicavi/tauri-plugin-push-notifications/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/spicavi/tauri-plugin-push-notifications/blob/main/LICENSE)
+
+![The example app on iOS, its live activity on the Lock Screen and in the Dynamic Island, and a push](https://raw.githubusercontent.com/spicavi/tauri-plugin-push-notifications/main/docs/images/ios.png)
+
+*The [example app](https://github.com/spicavi/tauri-plugin-push-notifications/tree/main/examples/basic)
+on iOS: following an order, its live activity on the Lock Screen and in the
+Dynamic Island, and a push.*
+
+- **Push tokens** for your server to send to, with an event when they change
+- **Foreground and tap events**, including the tap that launched the app
+- **Reminders** that need no server
+- **Live activities** on the Lock Screen and Dynamic Island, and as a progress
+  notification on Android
+- **Permission, settings and badge** helpers
+
+The plugin does not send pushes: that is your server's job, through APNs or
+FCM. Showing a push that arrives while the app is open is your app's job.
+
+## Platform support
 
 | Feature                         | iOS             | Android                | macOS              | Windows, Linux |
 | ------------------------------- | --------------- | ---------------------- | ------------------ | -------------- |
+| Minimum version                 | 15              | 7 (API 24)             |                    |                |
 | Push token (`registerForPush`)  | APNs, hex       | FCM                    | APNs, hex          | rejects        |
 | Foreground and tap events       | yes             | yes                    | yes                | no             |
 | Token refresh event             | yes             | yes                    | yes                | no             |
@@ -19,18 +39,22 @@ and showing foreground pushes is your app's job.
 | App icon badge                  | yes             | rejects                | yes                | rejects        |
 | Live activities                 | 16.2+           | progress notification¹ | rejects            | rejects        |
 
-¹ Promoted to a Live Update on Android 16+.
+¹ On Android 16+ it asks to be shown as a Live Update. The system and the user
+decide; otherwise it stays a normal progress notification.
+
+![The example app on Android, its live activity as a progress notification, and a reminder](https://raw.githubusercontent.com/spicavi/tauri-plugin-push-notifications/main/docs/images/android.png)
 
 ## Install
+
+```bash
+pnpm add @spicavi/tauri-plugin-push-notifications
+# or: npm install, yarn add, bun add
+```
 
 ```toml
 # src-tauri/Cargo.toml
 [dependencies]
 tauri-plugin-push-notifications = "0.3"
-```
-
-```bash
-pnpm add @spicavi/tauri-plugin-push-notifications
 ```
 
 ```rust
@@ -44,9 +68,6 @@ tauri::Builder::default()
 { "permissions": ["push-notifications:default"] }
 ```
 
-[`examples/basic`](examples/basic/README.md) is a small app that calls every
-function.
-
 ### iOS
 
 - Set `bundle.iOS.minimumSystemVersion` to **15.0** or later in
@@ -58,7 +79,8 @@ function.
 - Apps built with the iOS 27 SDK need a recent Tauri (2.13.1 works). Older
   versions, such as 2.11.5, are killed at launch on iOS 27.
 - For live activities, add the widget extension from
-  [`templates/ios-live-activity`](templates/ios-live-activity/README.md).
+  [`templates/ios-live-activity`](https://github.com/spicavi/tauri-plugin-push-notifications/blob/main/templates/ios-live-activity/README.md).
+  Without it, `startLiveActivity` resolves but nothing appears.
 
 ### Android
 
@@ -68,6 +90,17 @@ function.
 - The plugin's manifest merges the FCM service and the permissions it needs:
   `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (reminders survive a reboot)
   and `POST_PROMOTED_NOTIFICATIONS` (Live Updates).
+- Android draws the status bar icon in one colour, so the plugin shows a plain
+  bell instead of your app icon. To use your own, add a white-on-transparent
+  drawable inside `<application>` in your `AndroidManifest.xml`. Firebase uses
+  the same setting for pushes:
+
+  ```xml
+  <meta-data
+      android:name="com.google.firebase.messaging.default_notification_icon"
+      android:resource="@drawable/ic_notification" />
+  ```
+
 - Tapping a push from the tray delivers only its `data`: FCM drops `title` and
   `body`. Put them in `data` too if you need them there.
 - Data-only messages that arrive in the background are dropped. Send a
@@ -230,7 +263,7 @@ On iOS, `enablePush` requests a push token for that activity, delivered through
 `onLiveActivityPushToken`. Your server can use it to update the activity with
 an APNs live activity push whose `content-state` has the same shape as `state`
 (`status`, `progress`, `endsAtMs`, `data`). The
-[template README](templates/ios-live-activity/README.md) covers the widget.
+[template README](https://github.com/spicavi/tauri-plugin-push-notifications/blob/main/templates/ios-live-activity/README.md) covers the widget.
 
 On Android, don't update more than about once a second: the system drops
 frequent updates. Users can swipe an activity away on Android 14+, after which
@@ -247,6 +280,13 @@ deadlocks against WebKit work on Tauri's shared serial `ipc` dispatch queue
 in this plugin is `async` end-to-end (`run_mobile_plugin_async`), so that
 deadlock is impossible by construction.
 
+## Example app
+
+[`examples/basic`](https://github.com/spicavi/tauri-plugin-push-notifications/tree/main/examples/basic)
+is the coffee order in the screenshots. It calls every function and logs each
+result. Everything except `registerForPush` works without an Apple or Firebase
+account.
+
 ## Known limits
 
 - Windows and Linux are stubs, so an app can share its code across platforms:
@@ -261,6 +301,12 @@ deadlock is impossible by construction.
 - No action buttons, custom channels, sounds or images, topics, or
   unregistering from push.
 
+## Contributing
+
+Bug reports and pull requests are welcome in the
+[issue tracker](https://github.com/spicavi/tauri-plugin-push-notifications/issues). Please include the platform, OS version and
+Tauri version.
+
 ## License
 
-MIT
+[MIT](https://github.com/spicavi/tauri-plugin-push-notifications/blob/main/LICENSE)
