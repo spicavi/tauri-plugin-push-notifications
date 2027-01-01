@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover"
+		/>
+		<title>Push notifications example</title>
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<main>
+			<section class="order">
+				<p>Order 42</p>
+				<h1 id="headline">Flat white, coming up</h1>
+				<svg viewBox="0 0 320 230" role="img" aria-label="A cup that fills as the order progresses">
+					<defs>
+						<clipPath id="bowl">
+							<path d="M62 62H226V112C226 166 194 196 144 196S62 166 62 112Z" />
+						</clipPath>
+					</defs>
+					<ellipse cx="150" cy="208" rx="128" ry="14" class="shadow" />
+					<path d="M222 84h22a32 32 0 0 1 0 64h-26" class="handle" />
+					<g clip-path="url(#bowl)">
+						<rect x="62" y="62" width="164" height="134" class="cup" />
+						<g id="coffee">
+							<rect x="62" y="70" width="164" height="150" class="coffee" />
+							<path d="M62 62q20 -9 41 0t41 0t41 0t41 0v16H62Z" class="milk" />
+						</g>
+						<path d="M190 62h36v134H150c30-20 40-60 40-134Z" class="shade" />
+					</g>
+					<path d="M112 42c-10-10 10-16 0-28M144 42c-10-10 10-16 0-28M176 42c-10-10 10-16 0-28" class="steam" />
+				</svg>
+				<ol id="steps">
+					<li>Preparing</li>
+					<li>Almost ready</li>
+					<li>Ready</li>
+				</ol>
+				<button id="activity-next" class="primary">Follow this order</button>
+			</section>
+
+			<section>
+				<h2>Notifications</h2>
+				<div class="row">
+					<p>Permission<small id="permission">Checking…</small></p>
+					<button id="permission-request">Turn on</button>
+					<button id="open-settings">Settings</button>
+				</div>
+				<div class="row">
+					<p>Push token<small id="token">Not registered</small></p>
+					<button id="register">Register</button>
+				</div>
+				<form class="row" id="reminder">
+					<p>
+						Remind me
+						<small>in <input name="seconds" type="number" min="0" value="10" aria-label="Seconds" required /> seconds</small>
+					</p>
+					<button>Set</button>
+					<button type="button" id="reminder-cancel">Cancel</button>
+				</form>
+				<div class="row">
+					<p>App icon badge<small id="badge">0</small></p>
+					<button id="badge-add">Add one</button>
+					<button id="badge-clear">Clear</button>
+				</div>
+			</section>
+
+			<section>
+				<h2>Live activity</h2>
+				<div class="row">
+					<p>End it<small>Now, or keep the result for 30 seconds</small></p>
+					<button id="activity-end">Now</button>
+					<button id="activity-end-later">Later</button>
+				</div>
+				<label class="row">
+					<span>Ask for its push token (iOS)</span>
+					<input id="enable-push" type="checkbox" />
+				</label>
+			</section>
+
+			<section>
+				<h2>What happened</h2>
+				<div class="row">
+					<p>Look up<small>Scheduled reminders and live activities</small></p>
+					<button id="list">List</button>
+				</div>
+				<ol id="log" aria-live="polite"></ol>
+			</section>
+		</main>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

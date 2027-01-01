@@ -9,7 +9,11 @@ pub enum Error {
     #[cfg(mobile)]
     #[error(transparent)]
     PluginInvoke(#[from] tauri::plugin::mobile::PluginInvokeError),
-    #[error("unsupported on this platform: {0}")]
+    /// The OS refused or failed the request.
+    #[cfg(target_os = "macos")]
+    #[error("{0}")]
+    Native(String),
+    #[error("unsupported: {0}")]
     Unsupported(&'static str),
 }
 

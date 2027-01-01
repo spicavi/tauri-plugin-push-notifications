@@ -1,0 +1,224 @@
+:root {
+	color-scheme: light dark;
+	--ground: light-dark(#f9c6d3, #3d0a18);
+	--page: light-dark(#fff, #1f060d);
+	--ink: light-dark(#54101f, #fbd3dd);
+	--quiet: light-dark(#8a4a59, #c98fa0);
+	--line: light-dark(#f3dde3, #43141f);
+	--soft: light-dark(#fdebef, #43141f);
+	--accent: #e23d28;
+	font: 17px/1.35 ui-rounded, system-ui, sans-serif;
+}
+
+* {
+	box-sizing: border-box;
+	-webkit-tap-highlight-color: transparent;
+}
+
+body {
+	margin: 0;
+	background: var(--page);
+	color: var(--ink);
+}
+
+section {
+	max-width: 32rem;
+	margin: 0 auto;
+	padding: 1.25rem 1.25rem 0;
+}
+
+section:last-child {
+	padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+}
+
+.order {
+	max-width: none;
+	/* Android's WebView reports no top inset for the status bar. */
+	padding-top: calc(1rem + max(env(safe-area-inset-top), 1.75rem));
+	padding-bottom: 1.5rem;
+	border-radius: 0 0 2rem 2rem;
+	background: var(--ground);
+}
+
+.order > * {
+	display: block;
+	max-width: 29.5rem;
+	margin-inline: auto;
+}
+
+.order p {
+	margin-block: 0;
+	font-weight: 600;
+}
+
+h1 {
+	margin-block: 0.1rem 0;
+	font-size: 2.35rem;
+	font-weight: 800;
+	line-height: 1.05;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+h2 {
+	margin: 0.5rem 0 0.25rem;
+	font-size: 1.3rem;
+	font-weight: 800;
+}
+
+svg {
+	width: 100%;
+	height: 15.5rem;
+	margin-block: 0.5rem 0.75rem;
+}
+
+.cup {
+	fill: #fff;
+}
+
+.handle {
+	fill: none;
+	stroke: #fff;
+	stroke-width: 16;
+}
+
+.coffee {
+	fill: #7b2f22;
+}
+
+.milk {
+	fill: #f0c9a4;
+}
+
+.shade {
+	fill: #54101f;
+	opacity: 0.1;
+}
+
+.shadow {
+	fill: #54101f;
+	opacity: 0.16;
+}
+
+.steam {
+	fill: none;
+	stroke: var(--ink);
+	stroke-width: 5;
+	stroke-linecap: round;
+	opacity: 0.55;
+}
+
+#coffee {
+	transform: translateY(calc((1 - var(--progress, 0.1)) * 118px + 14px));
+	transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#steps {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 0.5rem;
+	padding: 0;
+	list-style: none;
+	font-size: 0.85rem;
+	font-weight: 600;
+}
+
+#steps li {
+	padding-top: 0.5rem;
+	border-top: 5px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+#steps li.done {
+	border-color: var(--accent);
+}
+
+button,
+input {
+	color: inherit;
+	font: inherit;
+}
+
+button {
+	min-height: 2.75rem;
+	padding: 0 0.9rem;
+	border: 0;
+	border-radius: 999px;
+	background: var(--soft);
+	font-weight: 700;
+}
+
+button:active {
+	opacity: 0.7;
+}
+
+button:focus-visible,
+input:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.primary {
+	width: 100%;
+	min-height: 3.5rem;
+	margin-top: 1.25rem;
+	background: #c92f1c;
+	color: #fff;
+	font-size: 1.1rem;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: center;
+	min-height: 4.25rem;
+	padding-block: 0.6rem;
+	border-bottom: 1px solid var(--line);
+}
+
+.row > :first-child {
+	flex: 1;
+	min-width: 6.5rem;
+	margin: 0;
+	font-weight: 600;
+}
+
+small {
+	display: block;
+	color: var(--quiet);
+	font-size: 0.875rem;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+
+input[type='number'] {
+	width: 3.5rem;
+	padding: 0.1rem 0.4rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: transparent;
+}
+
+input[type='checkbox'] {
+	width: 1.5rem;
+	height: 1.5rem;
+	accent-color: var(--accent);
+}
+
+#log {
+	padding: 0.5rem 0 0;
+	list-style: none;
+	font: 0.8rem/1.6 ui-monospace, monospace;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+#log .error {
+	color: light-dark(#b3261e, #ff8a80);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#coffee {
+		transition: none;
+	}
+}

@@ -307,6 +307,30 @@
           "markdownDescription": "Denies the cancel_local command without any pre-configured scope."
         },
         {
+          "description": "Enables the end_live_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-end-live-activity",
+          "markdownDescription": "Enables the end_live_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the end_live_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-end-live-activity",
+          "markdownDescription": "Denies the end_live_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_live_activities command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-live-activities",
+          "markdownDescription": "Enables the get_live_activities command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_live_activities command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-live-activities",
+          "markdownDescription": "Denies the get_live_activities command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_pending_local command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-pending-local",
@@ -329,6 +353,30 @@
           "type": "string",
           "const": "deny-is-permission-granted",
           "markdownDescription": "Denies the is_permission_granted command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_notification_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-notification-settings",
+          "markdownDescription": "Enables the open_notification_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_notification_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-notification-settings",
+          "markdownDescription": "Denies the open_notification_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the permission_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-permission-status",
+          "markdownDescription": "Enables the permission_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the permission_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-permission-status",
+          "markdownDescription": "Denies the permission_status command without any pre-configured scope."
         },
         {
           "description": "Enables the register_for_push command without any pre-configured scope.",
@@ -391,6 +439,30 @@
           "markdownDescription": "Denies the schedule_local command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_badge_count command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-badge-count",
+          "markdownDescription": "Enables the set_badge_count command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_badge_count command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-badge-count",
+          "markdownDescription": "Denies the set_badge_count command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_live_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-live-activity",
+          "markdownDescription": "Enables the start_live_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_live_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-live-activity",
+          "markdownDescription": "Denies the start_live_activity command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_notification_events command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-notification-events",
@@ -403,10 +475,22 @@
           "markdownDescription": "Denies the start_notification_events command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the push-notifications plugin.\n\n#### Granted Permissions\n\n- Permission reads and the OS permission prompt (`is_permission_granted`,\n  `request_permission`).\n- Push registration (`register_for_push`) — returns the device token.\n- Notification events (`register_listener`, `remove_listener`,\n  `start_notification_events`).\n- Local scheduled notifications (`schedule_local`, `cancel_local`,\n  `get_pending_local`) — OS-local reminders, no server involved.\n\nNote: these are Tauri IPC permissions. Delivery is additionally gated by the\nOS notification permission — nothing arrives unless the user granted the\nsystem prompt.\n\n#### This default permission set includes:\n\n- `allow-is-permission-granted`\n- `allow-request-permission`\n- `allow-register-for-push`\n- `allow-start-notification-events`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-schedule-local`\n- `allow-cancel-local`\n- `allow-get-pending-local`",
+          "description": "Enables the update_live_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-live-activity",
+          "markdownDescription": "Enables the update_live_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_live_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-live-activity",
+          "markdownDescription": "Denies the update_live_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the push-notifications plugin.\n\n#### Granted Permissions\n\n- Permission reads and the OS permission prompt (`is_permission_granted`,\n  `request_permission`).\n- Push registration (`register_for_push`) — returns the device token.\n- Notification events (`register_listener`, `remove_listener`,\n  `start_notification_events`).\n- Local scheduled notifications (`schedule_local`, `cancel_local`,\n  `get_pending_local`) — OS-local reminders, no server involved.\n- Permission details and OS settings (`permission_status`,\n  `open_notification_settings`) and the app badge (`set_badge_count`).\n- Live activities (`start_live_activity`, `update_live_activity`,\n  `end_live_activity`, `get_live_activities`).\n\nNote: these are Tauri IPC permissions. Delivery is additionally gated by the\nOS notification permission — nothing arrives unless the user granted the\nsystem prompt.\n\n#### This default permission set includes:\n\n- `allow-is-permission-granted`\n- `allow-request-permission`\n- `allow-register-for-push`\n- `allow-start-notification-events`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-schedule-local`\n- `allow-cancel-local`\n- `allow-get-pending-local`\n- `allow-permission-status`\n- `allow-open-notification-settings`\n- `allow-set-badge-count`\n- `allow-start-live-activity`\n- `allow-update-live-activity`\n- `allow-end-live-activity`\n- `allow-get-live-activities`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the push-notifications plugin.\n\n#### Granted Permissions\n\n- Permission reads and the OS permission prompt (`is_permission_granted`,\n  `request_permission`).\n- Push registration (`register_for_push`) — returns the device token.\n- Notification events (`register_listener`, `remove_listener`,\n  `start_notification_events`).\n- Local scheduled notifications (`schedule_local`, `cancel_local`,\n  `get_pending_local`) — OS-local reminders, no server involved.\n\nNote: these are Tauri IPC permissions. Delivery is additionally gated by the\nOS notification permission — nothing arrives unless the user granted the\nsystem prompt.\n\n#### This default permission set includes:\n\n- `allow-is-permission-granted`\n- `allow-request-permission`\n- `allow-register-for-push`\n- `allow-start-notification-events`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-schedule-local`\n- `allow-cancel-local`\n- `allow-get-pending-local`"
+          "markdownDescription": "Default permissions for the push-notifications plugin.\n\n#### Granted Permissions\n\n- Permission reads and the OS permission prompt (`is_permission_granted`,\n  `request_permission`).\n- Push registration (`register_for_push`) — returns the device token.\n- Notification events (`register_listener`, `remove_listener`,\n  `start_notification_events`).\n- Local scheduled notifications (`schedule_local`, `cancel_local`,\n  `get_pending_local`) — OS-local reminders, no server involved.\n- Permission details and OS settings (`permission_status`,\n  `open_notification_settings`) and the app badge (`set_badge_count`).\n- Live activities (`start_live_activity`, `update_live_activity`,\n  `end_live_activity`, `get_live_activities`).\n\nNote: these are Tauri IPC permissions. Delivery is additionally gated by the\nOS notification permission — nothing arrives unless the user granted the\nsystem prompt.\n\n#### This default permission set includes:\n\n- `allow-is-permission-granted`\n- `allow-request-permission`\n- `allow-register-for-push`\n- `allow-start-notification-events`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-schedule-local`\n- `allow-cancel-local`\n- `allow-get-pending-local`\n- `allow-permission-status`\n- `allow-open-notification-settings`\n- `allow-set-badge-count`\n- `allow-start-live-activity`\n- `allow-update-live-activity`\n- `allow-end-live-activity`\n- `allow-get-live-activities`"
         }
       ]
     }

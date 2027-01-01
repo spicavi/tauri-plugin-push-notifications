@@ -1,9 +1,9 @@
 [package]
 name = "tauri-plugin-push-notifications"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["spicavi <avisaksham@gmail.com>"]
 license = "MIT"
-description = "Push notifications for Tauri 2 apps — APNs device tokens on iOS, FCM on Android, with foreground-receive and tap events."
+description = "Push notifications, reminders and live activities for Tauri 2 apps — APNs on iOS and macOS, FCM on Android."
 edition = "2021"
 rust-version = "1.77.2"
 readme = "README.md"
@@ -12,7 +12,10 @@ repository = "https://github.com/spicavi/tauri-plugin-push-notifications"
 keywords = ["tauri", "tauri-plugin", "push", "apns", "fcm"]
 categories = ["api-bindings"]
 exclude = [
+  "/.github",
+  "/docs",
   "/examples",
+  "/templates",
   "/dist-js",
   "/guest-js",
   "/node_modules",
@@ -22,6 +25,7 @@ exclude = [
   "/android/build",
   "/android/.gradle",
   "/android/.tauri",
+  "/android/src/test",
   "package.json",
   "pnpm-lock.yaml",
   "tsconfig.json",
@@ -31,8 +35,46 @@ links = "tauri-plugin-push-notifications"
 
 [dependencies]
 tauri = { version = "2.10" }
-serde = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 thiserror = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "block2",
+  "NSApplication",
+  "NSDockTile",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "NSArray",
+  "NSBundle",
+  "NSData",
+  "NSDictionary",
+  "NSError",
+  "NSString",
+  "NSURL",
+  "NSValue",
+] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "bitflags",
+  "block2",
+  "UNNotification",
+  "UNNotificationContent",
+  "UNNotificationRequest",
+  "UNNotificationResponse",
+  "UNNotificationSettings",
+  "UNNotificationSound",
+  "UNNotificationTrigger",
+  "UNUserNotificationCenter",
+] }
 
 [build-dependencies]
 tauri-plugin = { version = "2.5", features = ["build"] }
